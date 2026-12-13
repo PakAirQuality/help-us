@@ -1,0 +1,84 @@
+import { AIR_QUALITY_REFERENCES, CRAFT_REFERENCES } from '$lib/links';
+import type { HawanamaLiveSnapshot } from './hawanama';
+
+export function renderPageMarkdown(hawanama: HawanamaLiveSnapshot, siteUrl: string): string {
+	const cityRows = hawanama.cities
+		.map(
+			(c) =>
+				`| ${c.label} | ${c.meanPm25 !== null ? `${c.meanPm25} µg/m³` : '—'} | ${c.peakPm25 !== null ? `${c.peakPm25} µg/m³` : '—'} | ${c.aqi ?? '—'} | ${c.stationCount} |`
+		)
+		.join('\n');
+
+	const aqRefs = AIR_QUALITY_REFERENCES.map((r) => {
+		const extra = r.secondaryUrl ? ` (also [${r.secondaryLabel}](${r.secondaryUrl}))` : '';
+		return `- [${r.title}](${r.url})${extra} — ${r.note}`;
+	}).join('\n');
+
+	const craftRefs = CRAFT_REFERENCES.map((r) => {
+		const prefix = r.author ? `${r.author} — ` : '';
+		return `- ${prefix}[${r.title}](${r.url}) — ${r.note}`;
+	}).join('\n');
+
+	return `# Help us trace Pakistan's air.
+
+> Pakistan Air Quality Initiative (PAQI) / Hawanama
+> HTML view: ${siteUrl}/ | Markdown view: ${siteUrl}/index.md | Source: https://github.com/PakAirQuality/help-us
+
+An open technical brief and live call for builders at [PAQI](https://pakairquality.com) and [Hawanama](https://hawanama.org). Writing code got fast, so the real edge flipped to curiosity, physical rigour, and ownership: tracing a number on a map all the way back to a satellite pass or raw packet, fixing it, and telling the story clearly enough that a country acts.
+
+## Live Hawanama Snapshot (${hawanama.live ? 'live API' : 'cached snapshot'} · ${hawanama.fetchedAt})
+
+- Regional monitors active (24h): ${hawanama.activeStations24h ?? '—'}
+- Satellite fire detections (24h): ${hawanama.fires24h ?? '—'}
+
+| City | Mean PM2.5 | Peak Station PM2.5 | AQI | Active Stations |
+| :--- | :--- | :--- | :--- | :--- |
+${cityRows}
+
+## 8-Slide Narrative Summary
+
+1. **Evidence for cleaner air in Pakistan.** — Ten years of turning invisible pollution into an open national record (2016 to 2026), from one sensor in Lahore to national infrastructure.
+2. **Solving air pollution solves everything.** — Air is where every physical system in a country meets: energy and backup diesel gensets, transport and fuel standards, industrial boilers and brick kilns, crop residue, and Short-Lived Climate Pollutants (SLCPs), especially black carbon accelerating Hindu Kush-Himalaya glacier melt and methane (CH4).
+3. **Ten years of measuring what nobody else would publish.** — Open CC BY 4.0 data and MIT code across hawanama.org, emissions.hawanama.org (PakEmis), reports.hawanama.org, and pakairquality.com. London, Los Angeles, and Beijing proved severe pollution is solvable.
+4. **Software is eating the world — exponentially.** — Two shifts at once: AI share approaching 100%, while total software and scientific output expands 20-50x past the human baseline.
+5. **Small high-agency teams doing the work of dozens.** — Ethan Mollick's observation across real industries, without big-firm turf politics slowing public-interest work at PAQI.
+6. **High-value AI means changing the workflow.** — Empirical evidence from Anthropic Research (6:1 agent-to-human hours, 2 to 90 coding-agent sessions/month for non-technical staff, OpenAI/Wharton 8.3x adopter gap), sharp composable CLI tools (kotools), and Simon Willison's verification-first agentic engineering patterns.
+7. **What real ownership looks like.** — Can someone on your team trace a number on a dashboard all the way back to the source, fix it, understand what the fix means, and update the eval?
+8. **Help us trace.** — Talk is cheap. Build something useful. Trace sources from orbit, trace air through the boundary layer, trace SLCPs and figures to receipts, and trace the human story clearly.
+
+## What We Are Building Next
+
+Our ground-monitoring ingestion is already operational. The next leap comes from remote sensing, atmospheric physics, SLCP tracking, sharp composable tools, and visual storytelling:
+
+- **Multispectral and super-resolved satellite vision:** Mapping brick kilns, industrial boilers, port plumes, crop-residue fires, and informal burning across Pakistan from Sentinel-2, Sentinel-5P TROPOMI (NO2, SO2, CO, CH4), Landsat thermal, and VIIRS imagery.
+- **Short-Lived Climate Pollutants (SLCPs):** Tracing black carbon plumes depositing onto Hindu Kush-Himalaya glaciers (accelerating snow and ice melt across the Indus Basin) alongside methane (CH4) emissions from agriculture, waste, and energy.
+- **Near-real-time atmospheric and boundary-layer modelling:** Fast physics-informed and neural transport, dispersion, and winter inversion models over the Indo-Gangetic Plain.
+- **Visual journalism, animation, and connecting the dots:** AI-native graphic designers, animators, interactive cartographers, and science-communication writers who make atmospheric evidence unmistakable.
+
+## Changing the Workflow (and Simon Willison's Agentic Patterns)
+
+- **Writing code is cheap now; good code still has a cost.** We pair red/green automated tests and agentic manual verification with composable CLI tools (kotools-style) so agents prove their work against real outputs.
+- **Never inflict unreviewed code on collaborators.** Every published figure carries a replayable receipt (PakEmis) and clear human walkthroughs; missing days stay empty, never clamped or zero-filled.
+- **Plain physics, SQL, or Python is always allowed to beat an LLM.**
+
+## What You Get
+
+- **National and regional resonance:** Work on a defining public-health, climate, and glacier-security challenge reaching across Pakistan and South Asia.
+- **Frontier models and compute, unfiltered:** Direct access to frontier coding, reasoning, and visual models (Claude Code, Codex, Gemini, Google Antigravity) plus Earth Engine and cloud GPU compute.
+- **Real ownership and open science:** Ship live public systems, publish open datasets under CC BY 4.0 / MIT, and co-author research with zero corporate turf politics.
+
+## How to Apply (3 Steps at ${siteUrl}/#apply)
+
+1. **Step 01 — Three things worth reading:** Submit 3 specific URLs and one plain sentence each on why (\`POST ${siteUrl}/api/step1\`).
+2. **Step 02 — One concrete problem + build and verification plan:** Pick a real gap on Hawanama, PakEmis, or PAQI with your name, email, and GitHub or portfolio URL (\`POST ${siteUrl}/api/step2\`).
+3. **Step 03 — Human in the loop:** After a human at PAQI reads your Step 2 proposal, we email a signed magic link (\`/?ticket=<uuid>\`) with a personal follow-up question from us, a strict ~200-word note (230-word hard cap), and PDF CV upload.
+
+## References
+
+### Air quality, data & organisations we admire
+${aqRefs}
+
+### Workflow, agents & craft
+${craftRefs}
+`;
+}

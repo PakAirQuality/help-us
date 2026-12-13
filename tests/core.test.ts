@@ -13,6 +13,7 @@ import {
 	saveStep2Submission
 } from '../src/lib/server/db';
 import { isPrivateOrReservedIp } from '../src/lib/server/urlcheck';
+import { renderPageMarkdown } from '../src/lib/server/markdown';
 
 describe('aqi invariants (never clamp or zero-fill)', () => {
 	it('keeps null/undefined readings null instead of zero-filling', () => {
@@ -145,5 +146,41 @@ describe('node:sqlite 3-step recruitment lifecycle', () => {
 		});
 		expect(completed?.status).toBe('COMPLETED');
 		expect(completed?.why_word_count).toBe(142);
+	});
+});
+
+describe('markdown brief (/index.md & /llms.txt)', () => {
+	it('includes SLCPs, human in the loop, landscape report, and no unspaced em dashes', () => {
+		const md = renderPageMarkdown(
+			{
+				live: false,
+				fetchedAt: '2026-12-13T17:56:00Z',
+				sourceEndpoint: 'test',
+				activeStations24h: 1499,
+				activeCities24h: 566,
+				fires24h: 741,
+				nowcastSeries: 1508,
+				cities: [
+					{
+						city: 'Lahore',
+						label: 'Lahore',
+						stationCount: 45,
+						meanPm25: 245.9,
+						medianPm25: 245.0,
+						peakPm25: 432.0,
+						peakStation: 'CERP Office',
+						minPm25: 77.7,
+						minStation: 'Egerton Road',
+						aqi: 296
+					}
+				]
+			},
+			'https://help.hawanama.org'
+		);
+		expect(md).toContain('black carbon');
+		expect(md).toContain('methane');
+		expect(md).toContain('Human in the loop');
+		expect(md).toContain('https://doi.org/10.5281/zenodo.17629179');
+		expect(md).not.toMatch(/[^\s|]—|—[^\s|]/);
 	});
 });

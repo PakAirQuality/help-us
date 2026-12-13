@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { LayoutGrid, Maximize2, Minimize2, StickyNote } from '@lucide/svelte';
+	import { LayoutGrid, Maximize2, Minimize2, Moon, StickyNote, Sun } from '@lucide/svelte';
 	import { bandForPm25 } from '$lib/aqi';
 	import type { HawanamaLiveSnapshot } from '$lib/server/hawanama';
 	import BlockWave from './BlockWave.svelte';
@@ -10,12 +10,16 @@
 		hawanama,
 		selectedCityIdx = $bindable(0),
 		skyCleared = false,
+		isDark = true,
+		onToggleTheme,
 		onToggleSky,
 		onNotesOpened
 	}: {
 		hawanama: HawanamaLiveSnapshot;
 		selectedCityIdx?: number;
 		skyCleared: boolean;
+		isDark: boolean;
+		onToggleTheme: () => void;
 		onToggleSky: () => void;
 		onNotesOpened?: () => void;
 	} = $props();
@@ -44,26 +48,29 @@
 				{ label: 'emissions.hawanama.org', href: 'https://emissions.hawanama.org' }
 			],
 			notes: [
-				'In 2016 there was almost no public air-quality data in Pakistan — sparse, isolated points on the left.',
+				'In 2016 there was almost no public air-quality data in Pakistan: sparse, isolated points on the left.',
 				'Over ten seasonal waves, that single Lahore sensor grew into an open national record combining ground networks, daily 1 km satellite PM2.5, fire tracking, and a ten-sector emissions inventory.',
-				'Click the wave (or the AQI pill in the header) to preview what the WHO clean-air horizon looks like.'
+				'Hover or click across the wave to explore 2016 to 2026 milestones, or preview the WHO clean-air horizon.'
 			]
 		},
 		{
 			act: 'Act I · The Stakes',
-			kicker: 'WHY THIS PROBLEM · PAKISTAN & SOUTH ASIA',
+			kicker: 'WHY THIS PROBLEM · PM2.5 & SLCPs',
 			title: 'Solving air pollution solves everything.',
 			refs: [
 				{
 					label: "PAQI — Unveiling Pakistan's Air Pollution",
 					href: 'https://doi.org/10.5281/zenodo.17629179'
 				},
-				{ label: 'EPIC UChicago AQLI (4.4 yrs lost in Lahore)', href: 'https://aqli.epic.uchicago.edu/' },
+				{
+					label: 'EPIC UChicago AQLI (4.4 yrs lost in Lahore)',
+					href: 'https://aqli.epic.uchicago.edu/'
+				},
 				{ label: 'Hawanama Live Map', href: 'https://hawanama.org' }
 			],
 			notes: [
 				'Air pollution is not a siloed environmental topic. Air is where every physical system in a country meets.',
-				'Every winter, temperature inversions trap emissions beneath a shallow boundary layer over the Indo-Gangetic Plain — turning chronic inefficiency into a visible public-health emergency.',
+				'Short-Lived Climate Pollutants (SLCPs) link local air directly to climate and water security: black carbon from kilns, diesel, and crop fires settles on Hindu Kush-Himalaya glaciers and accelerates snowmelt, while methane (CH4) drives rapid near-term warming.',
 				'Because the atmosphere responds directly to real source reductions and exposes cosmetic fixes immediately, cleaning the air forces modernising energy, transport, industry, agriculture, and governance together.'
 			]
 		},
@@ -76,13 +83,13 @@
 				{ label: 'PakEmis Explorer', href: 'https://emissions.hawanama.org' },
 				{ label: 'PAQI Reports', href: 'https://reports.hawanama.org' },
 				{
-					label: 'Satellite PM2.5 Mapping (Zenodo)',
+					label: 'Satellite PM2.5 Mapping (Public Repo)',
 					href: 'https://github.com/PakAirQuality/pak_quality_estimation'
 				}
 			],
 			notes: [
 				'PAQI began in 2016 when Abid Omar put one low-cost sensor online in Lahore. Without data, there is no accountability.',
-				'Everything PAQI publishes is open under CC BY 4.0 and MIT — cited by doctors, journalists, universities, courts, and federal and provincial institutions.',
+				'Everything PAQI publishes is open under CC BY 4.0 and MIT, cited by doctors, journalists, universities, courts, and federal and provincial institutions.',
 				'London, Los Angeles, and Beijing proved dirty air is not the inevitable price of growth. The same is achievable here.'
 			]
 		},
@@ -109,10 +116,10 @@
 				}
 			],
 			notes: [
-				'2011: Andreessen, “Software is eating the world”.',
+				'2011: Andreessen, "Software is eating the world".',
 				'Two shifts at once: AI writes most new code, and far more software and scientific tooling gets built.',
 				'Both charts are illustrative. The direction is the point: Nov 2025 crossed the daily bar for coding agents with files, terminal, and tests; late 2026 unlocks whole spatial pipelines and apps in days.',
-				'Models keep leapfrogging each other. Don’t lock to one vendor.'
+				'Models keep leapfrogging each other. Do not lock to one vendor.'
 			]
 		},
 		{
@@ -135,7 +142,7 @@
 			],
 			notes: [
 				'Mollick is hearing this from manufacturers and financial services, not just tech startups.',
-				'His follow-up post: there is no playbook yet, and these teams cut across departments — so big firms end up fighting over structure and politics rather than shipping.',
+				'His follow-up post: there is no playbook yet, and these teams cut across departments, so big firms fight over structure and politics rather than shipping.',
 				'At PAQI, there are zero corporate turf wars: every gain in leverage goes straight into national environmental intelligence.'
 			]
 		},
@@ -149,23 +156,19 @@
 					href: 'https://www.anthropic.com/research/working-with-ai'
 				},
 				{
-					label: 'Anthropic — Employment at Anthropic (Oct 2026)',
-					href: 'https://www.anthropic.com/research/employment-at-anthropic'
+					label: 'Simon Willison — Agentic Engineering Patterns',
+					href: 'https://simonwillison.net/guides/agentic-engineering-patterns/'
 				},
 				{
 					label: 'OpenAI — How Orgs Use AI (8.3× gap)',
 					href: 'https://openai.com/index/how-organizations-use-ai-evidence-from-chatgpt/'
 				},
-				{
-					label: 'OpenAI — Work at the Frontier',
-					href: 'https://openai.com/index/work-at-the-frontier-how-ai-is-expanding-what-people-do-at-work/'
-				},
 				{ label: 'kotools (ko CLI)', href: 'https://kotools.khalido.dev/' }
 			],
 			notes: [
 				'Inside Anthropic: 6 hours of AI agent work per human hour company-wide (19× in R&D); non-technical staff coding-agent sessions jumped from 2 to 90 a month.',
-				'Across 58 enterprises and ~300 use cases (r = +0.39): pasting into chat yields little value; high-value outcomes come from redesigning the workflow around sharp composable tools (like kotools) and verification loops.',
-				'Attention, scientific judgment, and craft are the bottleneck now.'
+				'Across 58 enterprises and ~300 use cases (r = +0.39): pasting into chat yields little value; high-value outcomes come from redesigning the workflow around sharp composable tools (kotools) and red/green verification loops.',
+				'Writing code is cheap now, as Simon Willison notes, yet good code still has a cost: never inflict unreviewed code on collaborators.'
 			]
 		},
 		{
@@ -178,15 +181,15 @@
 					href: 'https://www.anthropic.com/research/working-with-ai'
 				},
 				{
-					label: 'PakAirQuality/pakemis-explorer',
+					label: 'PakAirQuality / pakemis-explorer',
 					href: 'https://github.com/PakAirQuality/pakemis-explorer'
 				},
 				{ label: 'Hamel Husain — AI Evals FAQ', href: 'https://hamel.dev/blog/posts/evals-faq/' }
 			],
 			notes: [
-				'A Git repo and three diagrams isn’t ownership.',
-				'Ownership: someone inside can trace a number on a dashboard all the way back to the source, fix it, understand what the fix means, and update the check.',
-				'An outside firm isn’t there on Tuesday morning in November when Lahore spikes past 400 µg/m³ and a satellite tile looks wrong.'
+				'A Git repo and three diagrams is not ownership.',
+				'Ownership means someone inside can trace a number on a dashboard all the way back to the source, fix it, understand what the fix means, and update the check.',
+				'Pair linear walkthroughs and interactive explanations with deterministic checks so human understanding never lags behind agent output.'
 			]
 		},
 		{
@@ -203,12 +206,12 @@
 					href: 'https://www.seangoedecke.com/when-in-doubt-flail-about/'
 				},
 				{
-					label: 'Simon Willison — NICAR 2026 Workshop',
-					href: 'https://simonw.github.io/nicar-2026-coding-agents/'
+					label: 'Simon Willison — Agentic Engineering Patterns',
+					href: 'https://simonwillison.net/guides/agentic-engineering-patterns/'
 				}
 			],
 			notes: [
-				'Ground monitoring is already running. The next frontier is seeing the ground from orbit, modelling the atmosphere in near real time, and turning complex data into stories the whole country understands.',
+				'Ground monitoring is already running. The next frontier is seeing the ground from orbit, tracking SLCPs (black carbon and methane), modelling the atmosphere in near real time, and turning complex science into stories the whole country understands.',
 				'Plain physics, SQL, and Python are always allowed to beat an LLM.',
 				'Scroll below to share three things worth reading and one concrete problem we should tackle next.'
 			]
@@ -290,10 +293,10 @@
 	bind:this={deckEl}
 	data-presentation=""
 	aria-label="Presentation: Pakistan Air Quality Initiative & Hawanama"
-	class="my-7 flex flex-col overflow-hidden rounded-xl border lg:relative lg:left-1/2 lg:w-[min(1040px,calc(100vw-2.5rem))] lg:-translate-x-1/2"
+	class="my-6 flex flex-col overflow-hidden rounded-xl border lg:relative lg:left-1/2 lg:w-[min(1120px,calc(100vw-2.5rem))] lg:-translate-x-1/2"
 	style="border-color: var(--border); background: var(--surface);"
 >
-	<!-- Top khalido.dev deck toolbar -->
+	<!-- Top khalido.dev deck toolbar (with light/dark mode toggle included) -->
 	<div
 		class="mono flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs sm:px-4"
 		style="border-color: var(--border); background: var(--surface);"
@@ -358,6 +361,20 @@
 			</button>
 			<button
 				type="button"
+				onclick={onToggleTheme}
+				title="Switch light / dark theme (T)"
+				aria-label="Toggle light or dark theme"
+				class="cursor-pointer rounded p-1.5 transition-opacity hover:opacity-80"
+				style="color: var(--muted);"
+			>
+				{#if isDark}
+					<Sun size={16} strokeWidth={1.8} />
+				{:else}
+					<Moon size={16} strokeWidth={1.8} />
+				{/if}
+			</button>
+			<button
+				type="button"
 				onclick={toggleFullscreen}
 				title="Fullscreen (F)"
 				aria-label="Toggle fullscreen"
@@ -393,16 +410,16 @@
 					<div class="mono text-[10px]" style="color: var(--accent);">
 						{String(idx + 1).padStart(2, '0')} · {s.act}
 					</div>
-					<div class="mt-0.5 text-xs font-medium leading-snug">{s.title}</div>
+					<div class="font-sans-slide mt-0.5 text-xs font-medium leading-snug">{s.title}</div>
 				</button>
 			{/each}
 		</div>
 	{/if}
 
 	<!-- Slide Stage -->
-	<div class="flex min-h-[450px] flex-1 flex-col justify-between p-5 sm:p-8">
+	<div class="flex min-h-[455px] flex-1 flex-col justify-between p-5 sm:p-8">
 		{#if current === 0}
-			<!-- SLIDE 01: Pure Title + Subtitle + Abstract 2016-2026 Block Sine-Wave Evolution -->
+			<!-- SLIDE 01: Clean Title + Subtitle + Interactive 2016-2026 Block Sine-Wave -->
 			<div class="flex flex-1 flex-col justify-between gap-6 py-1">
 				<div class="space-y-2.5">
 					<div
@@ -411,11 +428,11 @@
 					>
 						{SLIDES[0].kicker}
 					</div>
-					<h2 class="text-3xl font-bold tracking-tight sm:text-4xl lg:text-[42px] lg:leading-[1.12]">
+					<h2 class="font-sans-slide text-3xl font-bold tracking-tight sm:text-4xl lg:text-[44px] lg:leading-[1.12]">
 						{SLIDES[0].title}
 					</h2>
-					<p class="max-w-2xl text-base leading-relaxed sm:text-lg" style="color: var(--muted);">
-						Ten years of turning invisible pollution into an open national record—and what comes
+					<p class="font-sans-slide max-w-2xl text-base leading-relaxed sm:text-lg" style="color: var(--muted);">
+						Ten years of turning invisible pollution into an open national record, and what comes
 						next.
 					</p>
 				</div>
@@ -424,7 +441,6 @@
 			</div>
 		{:else}
 			<div class="space-y-5">
-				<!-- Uppercase Kicker + Slide Title -->
 				<div>
 					<div
 						class="mono text-[11px] font-semibold tracking-wider uppercase"
@@ -432,46 +448,45 @@
 					>
 						{SLIDES[current].kicker}
 					</div>
-					<h2 class="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
+					<h2 class="font-sans-slide mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
 						{SLIDES[current].title}
 					</h2>
 				</div>
 
 				{#if current === 1}
-					<!-- SLIDE 02: Why Solving Air Pollution Solves Everything -->
+					<!-- SLIDE 02: Why Solving Air Pollution Solves Everything (+ SLCPs: black carbon & methane) -->
 					<div class="space-y-4">
-						<p class="max-w-3xl text-sm leading-relaxed sm:text-[15px]" style="color: var(--muted);">
-							Air is not a separate “environment” category; <strong style="color: var(--text);">it is where every physical system in a country meets.</strong> Every winter, thermal inversions compress emissions over the Indo-Gangetic Plain—costing residents of Lahore an average of <strong style="color: var(--text);">4.4 years of life expectancy</strong> (EPIC AQLI).
+						<p class="font-sans-slide max-w-3xl text-sm leading-relaxed sm:text-[15px]" style="color: var(--muted);">
+							Air is not a separate "environment" category; <strong style="color: var(--text);">it is where every physical system in a country meets.</strong> Winter inversions trap particulate pollution over the Indo-Gangetic Plain, costing residents of Lahore an average of <strong style="color: var(--text);">4.4 years of life expectancy</strong> (EPIC AQLI), while <strong style="color: var(--text);">Short-Lived Climate Pollutants (SLCPs)</strong> link local air directly to glacier melt and rapid warming.
 						</p>
 
 						<div class="mono grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
 							<div class="rounded-lg border p-3.5" style="border-color: var(--border); background: var(--bg);">
 								<div class="font-semibold" style="color: var(--accent);">01 · energy &amp; the grid</div>
-								<p class="mt-1 leading-relaxed" style="color: var(--muted);">
+								<p class="font-sans-slide mt-1 leading-relaxed" style="color: var(--muted);">
 									Furnace oil, coal, and backup diesel generators firing whenever the grid falters.
 								</p>
 							</div>
 							<div class="rounded-lg border p-3.5" style="border-color: var(--border); background: var(--bg);">
 								<div class="font-semibold" style="color: var(--accent);">02 · transport &amp; urban form</div>
-								<p class="mt-1 leading-relaxed" style="color: var(--muted);">
+								<p class="font-sans-slide mt-1 leading-relaxed" style="color: var(--muted);">
 									Fuel quality, ageing two-stroke and diesel fleets, and car-first cities without transit.
 								</p>
 							</div>
 							<div class="rounded-lg border p-3.5" style="border-color: var(--border); background: var(--bg);">
 								<div class="font-semibold" style="color: var(--accent);">03 · industry, kilns &amp; agriculture</div>
-								<p class="mt-1 leading-relaxed" style="color: var(--muted);">
-									Unmonitored boilers, brick kilns, waste burning, and narrow crop-residue windows.
+								<p class="font-sans-slide mt-1 leading-relaxed" style="color: var(--muted);">
+									Unmonitored boilers, brick kilns, waste burning, and narrow post-harvest crop-residue windows.
 								</p>
 							</div>
 							<div class="rounded-lg border p-3.5" style="border-color: var(--border); background: var(--bg);">
-								<div class="font-semibold" style="color: var(--accent);">04 · glaciers &amp; accountability</div>
-								<p class="mt-1 leading-relaxed" style="color: var(--muted);">
-									Black carbon settling on Hindu Kush–Himalaya ice—and an atmosphere that exposes cosmetic fixes immediately.
+								<div class="font-semibold" style="color: var(--accent);">04 · SLCPs: black carbon &amp; methane</div>
+								<p class="font-sans-slide mt-1 leading-relaxed" style="color: var(--muted);">
+									Black carbon darkening Hindu Kush-Himalaya glaciers (accelerating Indus Basin melt) alongside methane (CH₄) from agriculture, waste, and energy.
 								</p>
 							</div>
 						</div>
 
-						<!-- Subtle live Hawanama city strip -->
 						<div class="mono flex flex-wrap items-center gap-2 pt-1 text-[11px]" style="color: var(--muted);">
 							<span>{hawanama.live ? '● live hawanama:' : '○ hawanama snapshot:'}</span>
 							{#each hawanama.cities as city, idx}
@@ -499,19 +514,19 @@
 						<div class="mono divide-y rounded-lg border text-xs" style="border-color: var(--border); background: var(--bg);">
 							<div class="grid grid-cols-[4.2rem_1fr] gap-3 px-3.5 py-2.5" style="border-color: var(--border);">
 								<span class="font-semibold" style="color: var(--accent);">2016</span>
-								<span style="color: var(--muted);">Abid Omar puts the first open community sensor online in Lahore.</span>
+								<span class="font-sans-slide" style="color: var(--muted);">Abid Omar puts the first open community sensor online in Lahore.</span>
 							</div>
 							<div class="grid grid-cols-[4.2rem_1fr] gap-3 px-3.5 py-2.5" style="border-color: var(--border);">
 								<span class="font-semibold" style="color: var(--accent);">2020</span>
-								<span style="color: var(--muted);">COVID-19 lockdowns yield Pakistan’s first direct empirical source-drop baseline.</span>
+								<span class="font-sans-slide" style="color: var(--muted);">COVID-19 lockdowns yield Pakistan’s first direct empirical source-drop baseline.</span>
 							</div>
 							<div class="grid grid-cols-[4.2rem_1fr] gap-3 px-3.5 py-2.5" style="border-color: var(--border);">
 								<span class="font-semibold" style="color: var(--accent);">2024</span>
-								<span style="color: var(--muted);">National Landscape Report published; daily 1 km satellite PM2.5 modelling begins.</span>
+								<span class="font-sans-slide" style="color: var(--muted);">Unveiling Pakistan’s Air Pollution published; daily 1 km satellite PM2.5 modelling begins.</span>
 							</div>
 							<div class="grid grid-cols-[4.2rem_1fr] gap-3 px-3.5 py-2.5" style="border-color: var(--border);">
 								<span class="font-semibold" style="color: var(--accent);">2026</span>
-								<span style="color: var(--text);">
+								<span class="font-sans-slide" style="color: var(--text);">
 									<a href="https://hawanama.org" target="_blank" rel="noopener" class="underline">hawanama.org</a>,
 									<a href="https://emissions.hawanama.org" target="_blank" rel="noopener" class="underline">emissions.hawanama.org</a>
 									(PakEmis 10-sector inventory), and
@@ -541,7 +556,7 @@
 									<span>what is achievable here</span>
 									<span style="color: var(--success);">WHO ≤ 15 µg/m³</span>
 								</div>
-								<div class="p-3 leading-relaxed" style="color: var(--muted);">
+								<div class="font-sans-slide p-3 leading-relaxed" style="color: var(--muted);">
 									Polluted air is not the inevitable price of growth. London, Los Angeles, and
 									Beijing cut particulate pollution dramatically through sustained, evidence-based
 									policy. The same is achievable across Pakistan.
@@ -551,7 +566,7 @@
 					</div>
 				{:else if current === 3}
 					<!-- SLIDE 04: 2011 -> 2026 Exponential Shift -->
-					<p class="text-sm" style="color: var(--muted);">
+					<p class="font-sans-slide text-sm" style="color: var(--muted);">
 						Two separate shifts: AI share approaching 100%, while total software and scientific
 						output explodes past the human baseline.
 					</p>
@@ -577,7 +592,7 @@
 										EM
 									</span>
 									<div>
-										<div class="text-sm font-semibold">Ethan Mollick</div>
+										<div class="font-sans-slide text-sm font-semibold">Ethan Mollick</div>
 										<div class="mono text-[11px]" style="color: var(--muted);">
 											@emollick · Wharton Professor
 										</div>
@@ -595,11 +610,11 @@
 							</div>
 
 							<blockquote
-								class="mt-3.5 text-base leading-relaxed sm:text-lg"
+								class="font-sans-slide mt-3.5 text-base leading-relaxed sm:text-lg"
 								style="color: var(--text);"
 							>
 								“Thing I am hearing from a number of big firms, from manufacturers to financial
-								services: we have scattered teams of 2–3 people using AI that are doing the work of
+								services: we have scattered teams of 2-3 people using AI that are doing the work of
 								dozens of folks in a fraction of the time, creating large-scale management fights
 								over the implications and politics.”
 							</blockquote>
@@ -609,13 +624,13 @@
 									class="rounded-full border px-3 py-1"
 									style="border-color: var(--accent); color: var(--accent);"
 								>
-									2–3 people
+									2-3 people
 								</span>
 								<span
 									class="rounded-full border px-3 py-1"
 									style="border-color: var(--accent); color: var(--accent);"
 								>
-									10×–100× output
+									10×-100× output
 								</span>
 								<span
 									class="rounded-full border px-3 py-1"
@@ -626,17 +641,18 @@
 							</div>
 						</div>
 
-						<p class="text-xs leading-relaxed sm:text-sm" style="color: var(--muted);">
-							What once required a 60-person research institute and multi-year donor contracts—mapping
+						<p class="font-sans-slide text-xs leading-relaxed sm:text-sm" style="color: var(--muted);">
+							What once required a 60-person research institute and multi-year donor contracts (mapping
 							industrial kilns across every district from Sentinel-2, running operational atmospheric
-							models, and producing visual journalism—can now be built and run directly.
+							models, and producing visual journalism) can now be built and run directly.
 						</p>
 					</div>
 				{:else if current === 5}
-					<!-- SLIDE 06: Anthropic Research (2026) & Changing the Workflow -->
+					<!-- SLIDE 06: Anthropic Research (2026), kotools & Simon Willison Patterns -->
 					<div class="space-y-5">
-						<p class="text-sm" style="color: var(--muted);">
-							Inside an AI-native frontier lab, and across 58 enterprises (~300 use cases).
+						<p class="font-sans-slide text-sm" style="color: var(--muted);">
+							Inside an AI-native frontier lab, across 58 enterprises (~300 use cases), and why
+							redesigning the workflow beats pasting into chat.
 						</p>
 
 						<div class="grid gap-6 md:grid-cols-2">
@@ -645,7 +661,7 @@
 								<div class="mono mt-1 text-5xl font-bold tracking-tight sm:text-6xl" style="color: var(--text);">
 									6 : 1
 								</div>
-								<p class="mt-2 text-sm" style="color: var(--muted);">
+								<p class="font-sans-slide mt-2 text-sm" style="color: var(--muted);">
 									6 hours of AI agent work for every 1 hour of human work (19× in R&amp;D).
 								</p>
 							</div>
@@ -655,7 +671,7 @@
 								<div class="mono mt-1 text-5xl font-bold tracking-tight sm:text-6xl" style="color: var(--text);">
 									2 in 3
 								</div>
-								<p class="mt-2 text-sm" style="color: var(--muted);">
+								<p class="font-sans-slide mt-2 text-sm" style="color: var(--muted);">
 									Companies buying AI capacity and redesigned workflows instead of legacy layers.
 								</p>
 							</div>
@@ -686,10 +702,10 @@
 						</div>
 					</div>
 				{:else if current === 6}
-					<!-- SLIDE 07: Real Ownership (Khalid Slide 22 centerpiece) -->
+					<!-- SLIDE 07: Real Ownership -->
 					<div class="flex flex-col justify-center space-y-5 py-3">
 						<blockquote
-							class="text-xl font-semibold leading-snug tracking-tight sm:text-2xl lg:text-3xl"
+							class="font-sans-slide text-xl font-semibold leading-snug tracking-tight sm:text-2xl lg:text-3xl"
 							style="color: var(--text);"
 						>
 							“Can someone on your team trace a number on a dashboard all the way back to the source,
@@ -703,18 +719,18 @@
 							</div>
 							<div class="space-y-1.5 p-3.5 leading-relaxed" style="color: var(--muted);">
 								<div>
-									→ A Git repo and three diagrams isn’t ownership. An outside firm isn’t there on
-									Tuesday morning in November when Lahore spikes and a satellite tile looks wrong.
+									→ A Git repo and three diagrams is not ownership. Never inflict unreviewed code on
+									collaborators, and use red/green checks plus linear walkthroughs so humans own every line.
 								</div>
 								<div style="color: var(--text);">
 									→ Every figure PAQI publishes traces back to a raw packet, satellite pass, or
-									source document—and missing days stay empty, never clamped or zero-filled.
+									source document. Missing days stay empty, never clamped or zero-filled.
 								</div>
 							</div>
 						</div>
 					</div>
 				{:else}
-					<!-- SLIDE 08: Help Us Trace (Payoff & Bridge to Step 01) -->
+					<!-- SLIDE 08: Help Us Trace (Payoff with SLCPs & Bridge to Step 01) -->
 					<div class="space-y-4">
 						<div class="deck-win text-xs sm:text-[13px]">
 							<div class="deck-win-bar">
@@ -723,22 +739,22 @@
 							</div>
 							<div class="divide-y p-3.5 sm:p-4" style="border-color: var(--border);">
 								<div class="py-2.5 first:pt-0">
-									<span style="color: var(--accent);">01 · help us trace the sources from orbit —</span>
-									brick kilns, industrial boilers, port plumes, and crop fires across Pakistan via
-									multispectral &amp; super-resolved Sentinel-2, TROPOMI, Landsat, and VIIRS imagery.
+									<span style="color: var(--accent);">01 · help us trace sources &amp; SLCPs from orbit — </span>
+									brick kilns, industrial boilers, black carbon plumes heading toward Himalayan
+									glaciers, and methane (CH₄) via Sentinel-2, TROPOMI, Landsat, and VIIRS.
 								</div>
 								<div class="py-2.5">
-									<span style="color: var(--accent);">02 · help us trace the air through the boundary layer —</span>
+									<span style="color: var(--accent);">02 · help us trace the air through the boundary layer — </span>
 									near-real-time atmospheric transport, winter inversion physics, and dispersion
 									models from smokestack to street exposure.
 								</div>
 								<div class="py-2.5">
-									<span style="color: var(--accent);">03 · help us trace every figure to a receipt —</span>
+									<span style="color: var(--accent);">03 · help us trace every figure to a receipt — </span>
 									composable CLI tools (<a href="https://kotools.khalido.dev/" target="_blank" rel="noopener" class="underline">kotools</a>-style),
-									autonomous verification loops, and plain physics or code whenever it beats an LLM.
+									red/green verification loops, and plain physics or code whenever it beats an LLM.
 								</div>
 								<div class="py-2.5 last:pb-0">
-									<span style="color: var(--accent);">04 · help us trace the human story clearly —</span>
+									<span style="color: var(--accent);">04 · help us trace the human story clearly — </span>
 									visual journalism, scientific animation, interactive cartography, and plainspoken
 									writing that connect the dots across Pakistan and beyond.
 								</div>

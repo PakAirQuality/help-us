@@ -86,7 +86,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 				'Open your private Step 3 link to reply, share a short 200-word note on why you want to work on air pollution, and attach your CV:',
 				magicUrl,
 				'',
-				'— Abid & the PAQI / Hawanama team',
+				'Abid & the PAQI / Hawanama team',
 				'https://pakairquality.com · https://hawanama.org'
 			);
 

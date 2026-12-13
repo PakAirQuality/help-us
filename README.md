@@ -8,8 +8,9 @@ Most hiring portals hide behind vendor forms and keyword filters. Our codebase, 
 
 1. **Step 01 (`POST /api/step1`)** — Verifies three submitted URLs (SSRF-guarded, bot-block aware) and runs a structured taste check via `@google/genai` (`gemini-4-hydrogen`). Passing mints an HMAC-SHA256 `session_token` unlocking Step 02.
 2. **Step 02 (`POST /api/step2`)** — Collects one concrete problem worth tackling on `hawanama.org`, `emissions.hawanama.org`, `reports.hawanama.org`, or `pakairquality.com` alongside a proposed build/verification plan and work URL. Drops into `/admin` as `PENDING_HUMAN`.
-3. **Human Gate (`/admin`)** — A human at PAQI reads the submission, optionally writes a personal follow-up question, and approves a signed `/?ticket=<uuid>` magic link (sent via Brevo, SMTP, or local console fallback).
-4. **Step 03 (`POST /api/step3`)** — Unlocked via `/?ticket=<uuid>`. Collects the candidate's reply, a strict ~200-word note (230-word hard ceiling), and a PDF CV (`%PDF-` header verified, ≤ 5 MB).
+3. **Step 03 — Human in the loop (`/admin` → `/?ticket=<uuid>`):** A human at PAQI reads the submission in `/admin`, optionally writes a personal follow-up question, and approves a signed `/?ticket=<uuid>` magic link (sent via Brevo, SMTP, or local console fallback) where the candidate replies, submits a strict ~200-word note (230-word hard ceiling), and uploads a PDF CV (`%PDF-` header verified, ≤ 5 MB).
+
+Markdown endpoints: `/index.md` and `/llms.txt` (or `curl -H "Accept: text/markdown" /`) serve the full live brief in plain Markdown.
 
 ## Stack
 

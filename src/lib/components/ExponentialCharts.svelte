@@ -65,7 +65,7 @@
 			totalV: [20, 50],
 			pct: '→ 100%',
 			total: '20–50×',
-			line: 'AI share flattens at the 100% ceiling while total software & scientific output shoots 20–50× past the human baseline.'
+			line: 'AI share flattens at the 100% ceiling while total software and scientific output shoots 20–50× past the human baseline.'
 		}
 	];
 
@@ -391,7 +391,7 @@
 			<span class="mono font-bold" style="color: var(--text);">{active.year}</span>
 			<span class="mono font-semibold" style="color: var(--accent);">AI {active.pct}</span>
 			<span class="mono font-semibold" style="color: var(--accent);">Total {active.total}</span>
-			<span style="color: var(--muted);">— {active.line}</span>
+			<span style="color: var(--muted);"> — {active.line}</span>
 		</div>
 		<button
 			type="button"
