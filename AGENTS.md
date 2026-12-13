@@ -14,7 +14,7 @@ SvelteKit + Tailwind CSS v4 + `node:sqlite` + `@google/genai` (`@sveltejs/adapte
 
 - `src/lib/aqi.ts` — PM2.5 bands, US EPA AQI breakpoints (unclamped), WHO multiples.
 - `src/lib/links.ts` — Verified PAQI & engineering reading list.
-- `src/lib/components/` — `SlideDeck.svelte`, `InversionSim.svelte`, `ExponentialCharts.svelte`, `Confetti.svelte`.
+- `src/lib/components/` — `SlideDeck.svelte`, `BlockWave.svelte`, `ExponentialCharts.svelte`, `Confetti.svelte`.
 - `src/lib/server/` — `config.ts`, `crypto.ts`, `db.ts`, `eval.ts`, `hawanama.ts`, `mail.ts`, `ratelimit.ts`, `urlcheck.ts`.
 - `src/routes/admin/` — Token-gated human review queue (`/admin`).
 

@@ -406,18 +406,24 @@
 	{/if}
 
 	<main class="mx-auto w-full max-w-3xl flex-1 px-4 py-7">
-		<!-- Quiet editorial lead -->
-		<section class="space-y-2.5">
+		<!-- Quiet editorial lead (khalido.dev blog-post cadence) -->
+		<section class="space-y-2">
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">
-				Evidence, models, and stories for cleaner air in Pakistan.
+				Help us trace Pakistan's air.
 			</h1>
-			<p class="text-[15px] leading-relaxed" style="color: var(--muted);">
-				Since 2016, the
-				<a href="https://pakairquality.com" target="_blank" rel="noopener" class="underline" style="color: var(--text);">Pakistan Air Quality Initiative (PAQI)</a>
-				has measured, modelled, and published open data on the air Pakistan breathes. Writing code
-				got fast—so the bottleneck moved to curiosity, physical rigour, and real ownership: tracing
-				a number on a map all the way back to a satellite pass or raw packet, fixing it, and telling
-				the story clearly enough that a country acts.
+			<div class="mono text-xs" style="color: var(--dim);">
+				<span>Pakistan Air Quality Initiative (PAQI)</span>
+				<span class="mx-2 opacity-40">|</span>
+				<span>geospatial ai, atmospheric physics, agents, visual storytelling</span>
+			</div>
+			<p class="pt-1 text-[15px] leading-relaxed" style="color: var(--muted);">
+				An open technical brief and live call for builders at
+				<a href="https://pakairquality.com" target="_blank" rel="noopener" class="underline" style="color: var(--text);">PAQI</a>
+				and
+				<a href="https://hawanama.org" target="_blank" rel="noopener" class="underline" style="color: var(--text);">Hawanama</a>.
+				Writing code got fast—so the real edge flipped to curiosity, physical rigour, and ownership:
+				tracing a number on a map all the way back to a satellite pass or raw packet, fixing it,
+				and telling the story clearly enough that a country acts.
 			</p>
 		</section>
 
