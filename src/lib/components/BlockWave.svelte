@@ -166,14 +166,14 @@
 				opacity={cleared ? '0.85' : '0.7'}
 			/>
 			<text
-				x={SVG_W - PAD_X}
-				y={WHO_LINE_Y - 5}
-				text-anchor="end"
+				x={PAD_X}
+				y={WHO_LINE_Y - 6}
+				text-anchor="start"
 				fill={cleared ? 'var(--success)' : 'var(--dim)'}
 				font-size="9"
 				font-family="var(--font-mono)"
 			>
-				{cleared ? 'WHO clean-air band (≤ 15 µg/m³)' : 'WHO 24h line'}
+				{cleared ? 'WHO clean-air band (≤ 15 µg/m³)' : 'WHO 24h guideline'}
 			</text>
 
 			<!-- Discrete block columns -->
