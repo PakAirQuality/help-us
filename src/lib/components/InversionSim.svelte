@@ -203,13 +203,25 @@
 
 		const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+		function halton(index: number, base: number): number {
+			let result = 0;
+			let f = 1 / base;
+			let i = index;
+			while (i > 0) {
+				result += f * (i % base);
+				i = Math.floor(i / base);
+				f /= base;
+			}
+			return result;
+		}
+
 		const N = 155;
 		const particles: Aerosol[] = Array.from({ length: N }, (_, i) => ({
-			x: (i * 0.6180339887) % 1,
-			zFrac: Math.pow((i * 0.381966 + 0.13) % 1, 1.15), // slightly denser near surface sources
+			x: halton(i + 1, 2),
+			zFrac: Math.pow(halton(i + 1, 3), 1.12),
 			vx: 0.00045 + (i % 7) * 0.00011,
-			vz: ((i % 2 === 0 ? 1 : -1) * (0.002 + (i % 5) * 0.0007)),
-			size: 1.5 + (i % 4) * 0.55,
+			vz: (i % 2 === 0 ? 1 : -1) * (0.0022 + (i % 5) * 0.0007),
+			size: 1.45 + (i % 4) * 0.5,
 			seed: i
 		}));
 
@@ -344,7 +356,7 @@
 	</div>
 
 	<!-- Main two-panel atmospheric boundary-layer & T(z) inversion diagram -->
-	<div class="grid grid-cols-1 gap-3 lg:grid-cols-[1.65fr_1fr]">
+	<div class="grid grid-cols-1 gap-3 md:grid-cols-[1.65fr_1fr]">
 		<!-- Left: Cross-section of Indo-Gangetic Plain + animated trapped aerosols -->
 		<div
 			class="relative overflow-hidden rounded-lg border"
@@ -407,14 +419,14 @@
 				</text>
 
 				<!-- Free troposphere label above lid -->
-				{#if lidY > 44}
+				{#if lidY > 52}
 					<text
-						x="185"
-						y={Math.max(28, lidY - 18)}
+						x="46"
+						y={Math.max(26, lidY - 22)}
 						fill="var(--muted)"
-						font-size="9"
+						font-size="8.8"
 						font-family="var(--font-mono)"
-						opacity="0.8"
+						opacity="0.88"
 					>
 						{tempProfile.invStrength > 0.35
 							? `Warm inversion cap aloft (~${tempProfile.tPeak}°C) — blocks vertical escape`
@@ -422,7 +434,25 @@
 					</text>
 				{/if}
 
-				<!-- Dynamic Atmospheric Boundary Layer (ABL) Inversion Lid -->
+				<!-- Ground emissions sources: kiln chimney, urban skyline, traffic corridor -->
+				<line x1="36" y1={GROUND_Y} x2="512" y2={GROUND_Y} stroke="var(--text)" stroke-width="1.4" />
+
+				<!-- Brick kiln stack -->
+				<polygon
+					points="74,190 78,162 83,162 87,190"
+					fill="var(--surface-2)"
+					stroke="var(--muted)"
+					stroke-width="1"
+				/>
+				<!-- Urban blocks & genset -->
+				<rect x="152" y="172" width="16" height="18" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="0.9" />
+				<rect x="171" y="165" width="20" height="25" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="0.9" />
+				<rect x="194" y="176" width="14" height="14" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="0.9" />
+				<!-- Vehicle / transit icons -->
+				<rect x="262" y="183" width="15" height="6" rx="1.5" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="0.9" />
+				<rect x="285" y="184" width="12" height="5" rx="1.5" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="0.9" />
+
+				<!-- Dynamic Atmospheric Boundary Layer (ABL) Inversion Lid (drawn in foreground) -->
 				<line
 					x1="38"
 					y1={lidY}
@@ -435,18 +465,18 @@
 					stroke-dasharray="6 4"
 				/>
 				<rect
-					x="44"
-					y={Math.max(6, lidY - 15)}
-					width="176"
-					height="13"
-					rx="2"
+					x="324"
+					y={Math.max(6, lidY - 16)}
+					width="178"
+					height="14"
+					rx="2.5"
 					fill="var(--surface)"
-					stroke="var(--border)"
-					stroke-width="0.8"
+					stroke="var(--border-strong)"
+					stroke-width="0.9"
 				/>
 				<text
-					x="50"
-					y={Math.max(15.5, lidY - 5.5)}
+					x="331"
+					y={Math.max(15.5, lidY - 6)}
 					fill={tempProfile.invStrength > 0.35 && emissionFactor > 0.2
 						? 'var(--danger)'
 						: 'var(--accent)'}
@@ -456,24 +486,6 @@
 				>
 					ABL ceiling: {blhMeters} m ({compressionRatio}× squeeze)
 				</text>
-
-				<!-- Ground emissions sources: kiln chimney, urban skyline, traffic corridor -->
-				<line x1="36" y1={GROUND_Y} x2="512" y2={GROUND_Y} stroke="var(--text)" stroke-width="1.4" />
-
-				<!-- Brick kiln stack -->
-				<polygon
-					points="74,190 78,162 83,162 87,190"
-					fill="var(--surface-2)"
-					stroke="var(--muted)"
-					stroke-width="1"
-				/>
-				<!-- Urban blocks &genset -->
-				<rect x="152" y="172" width="16" height="18" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="0.9" />
-				<rect x="171" y="165" width="20" height="25" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="0.9" />
-				<rect x="194" y="176" width="14" height="14" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="0.9" />
-				<!-- Vehicle / transit icons -->
-				<rect x="262" y="183" width="15" height="6" rx="1.5" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="0.9" />
-				<rect x="285" y="184" width="12" height="5" rx="1.5" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="0.9" />
 
 				<text x="80" y="203" text-anchor="middle" fill="var(--dim)" font-size="8" font-family="var(--font-mono)">
 					kilns &amp; boilers
