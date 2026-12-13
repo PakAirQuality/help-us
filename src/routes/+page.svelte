@@ -3,8 +3,10 @@
 	import { Moon, Sun } from '@lucide/svelte';
 	import { bandForPm25 } from '$lib/aqi';
 	import Confetti from '$lib/components/Confetti.svelte';
+	import LinkPreviewCard, { type SocialPreview } from '$lib/components/LinkPreviewCard.svelte';
 	import SlideDeck from '$lib/components/SlideDeck.svelte';
-	import { AIR_QUALITY_REFERENCES, CRAFT_REFERENCES } from '$lib/links';
+	import XkcdPopover from '$lib/components/XkcdPopover.svelte';
+	import { ADMIRED_ORGS, CRAFT_REFERENCES, PAQI_REFERENCES } from '$lib/links';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -16,13 +18,23 @@
 	let skyToast = $state<string | null>(null);
 	let openedNotes = $state(false);
 
-	// Step 1 state
+	// Auto-save status stamp
+	let draftSavedLabel = $state<string | null>(null);
+	let serverDraftTimer: ReturnType<typeof setTimeout> | null = null;
+
+	// Step 1 state + automatic social card previews
 	let links = $state([
 		{ url: '', why: '' },
 		{ url: '', why: '' },
 		{ url: '', why: '' }
 	]);
+	let linkPreviews = $state<Array<SocialPreview | null>>([null, null, null]);
+	let linkPreviewLoading = $state<boolean[]>([false, false, false]);
+	const previewTimers: Array<ReturnType<typeof setTimeout> | null> = [null, null, null];
+	const previewSeq = [0, 0, 0];
+
 	let step1Busy = $state(false);
+	let step1ElapsedMs = $state(0);
 	let step1Feedback = $state<string | null>(null);
 	let step1Error = $state<string | null>(null);
 	let step1Passed = $state(false);
@@ -37,6 +49,7 @@
 	let solution = $state('');
 	let repoRef = $state('');
 	let step2Busy = $state(false);
+	let step2ElapsedMs = $state(0);
 	let step2Error = $state<string | null>(null);
 	let step2Done = $state(false);
 	let step2DoneMsg = $state('');
@@ -46,8 +59,48 @@
 	let whyAirPollution = $state('');
 	let cvFile = $state<File | null>(null);
 	let step3Busy = $state(false);
+	let step3ElapsedMs = $state(0);
 	let step3Error = $state<string | null>(null);
 	let step3Done = $state(false);
+
+	let activeStopwatch: ReturnType<typeof setInterval> | null = null;
+
+	function startStopwatch(setter: (ms: number) => void) {
+		if (activeStopwatch) clearInterval(activeStopwatch);
+		const started = performance.now();
+		setter(0);
+		activeStopwatch = setInterval(() => {
+			setter(performance.now() - started);
+		}, 100);
+	}
+
+	function stopStopwatch() {
+		if (activeStopwatch) {
+			clearInterval(activeStopwatch);
+			activeStopwatch = null;
+		}
+	}
+
+	function formatElapsed(ms: number): string {
+		return `${(ms / 1000).toFixed(1)}s`;
+	}
+
+	function progressFillPct(ms: number, scaleSec: number): number {
+		return Math.min(96, Math.round(100 * (1 - Math.exp(-ms / 1000 / scaleSec))));
+	}
+
+	const step1WaitMessage = $derived.by(() => {
+		const sec = step1ElapsedMs / 1000;
+		if (sec < 2.4) return 'Checking live URLs & social metadata — usually takes 5–12s, please wait...';
+		if (sec < 12) return 'Evaluating your 3 reading picks — usually takes 5–12s, please wait...';
+		return 'Still verifying (a slow host or model pass is finishing) — please stay on this tab...';
+	});
+
+	const step2WaitMessage = $derived.by(() => {
+		const sec = step2ElapsedMs / 1000;
+		if (sec < 2.0) return 'Saving your proposal — usually takes 4–10s, please wait...';
+		return 'Running technical triage for PAQI review — usually takes 4–10s, please wait...';
+	});
 
 	$effect(() => {
 		if (data.step1Unlocked) step1Passed = true;
@@ -101,26 +154,212 @@
 		}, 5500);
 	}
 
-	function persistDraft() {
+	function formatClockNow(): string {
 		try {
-			localStorage.setItem(
-				'paqi_help_draft_v1',
-				JSON.stringify({
-					links,
-					sessionToken,
-					step1Passed,
-					name,
-					email,
-					githubUrl,
-					lens,
-					problem,
-					solution,
-					repoRef
-				})
-			);
+			return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+		} catch {
+			return 'just now';
+		}
+	}
+
+	function buildDraftPayload() {
+		if (data.ticketContext?.valid && data.ticketContext.ticket) {
+			return {
+				ticket: data.ticketContext.ticket,
+				human_answer: humanAnswer,
+				why_air_pollution: whyAirPollution
+			};
+		}
+		return {
+			session_token: sessionToken,
+			links: links.map((l, i) => ({
+				url: l.url,
+				why: l.why,
+				title: linkPreviews[i]?.title ?? null,
+				image: linkPreviews[i]?.image ?? null
+			})),
+			name,
+			email,
+			github_url: githubUrl,
+			lens,
+			problem,
+			solution,
+			repo_ref: repoRef,
+			openedNotes
+		};
+	}
+
+	function syncDraftToServer(immediate = false) {
+		if (serverDraftTimer) {
+			clearTimeout(serverDraftTimer);
+			serverDraftTimer = null;
+		}
+		const send = () => {
+			const payload = JSON.stringify(buildDraftPayload());
+			fetch('/api/draft', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: payload,
+				keepalive: immediate
+			}).catch(() => {});
+		};
+		if (immediate) {
+			send();
+		} else {
+			serverDraftTimer = setTimeout(send, 1100);
+		}
+	}
+
+	function clearLocalDraft() {
+		links = [
+			{ url: '', why: '' },
+			{ url: '', why: '' },
+			{ url: '', why: '' }
+		];
+		linkPreviews = [null, null, null];
+		step1Feedback = null;
+		step1Error = null;
+		if (!data.step1Unlocked) {
+			step1Passed = false;
+			sessionToken = null;
+		}
+		name = '';
+		email = '';
+		githubUrl = '';
+		lens = 'geospatial-ml';
+		problem = '';
+		solution = '';
+		repoRef = '';
+		humanAnswer = '';
+		whyAirPollution = '';
+		draftSavedLabel = null;
+		try {
+			if (data.ticketContext?.valid && data.ticketContext.ticket) {
+				localStorage.removeItem(`paqi_help_step3_${data.ticketContext.ticket}`);
+			} else {
+				localStorage.removeItem('paqi_help_draft_v2');
+				localStorage.removeItem('paqi_help_draft_v1');
+			}
 		} catch {
 			// Ignore
 		}
+	}
+
+	function persistDraft() {
+		if (!step1Passed && links.every((l) => !l.url.trim() && !l.why.trim())) {
+			step1Feedback = null;
+		}
+		try {
+			if (data.ticketContext?.valid && data.ticketContext.ticket) {
+				localStorage.setItem(
+					`paqi_help_step3_${data.ticketContext.ticket}`,
+					JSON.stringify({
+						humanAnswer,
+						whyAirPollution,
+						savedAt: Date.now()
+					})
+				);
+			} else {
+				localStorage.setItem(
+					'paqi_help_draft_v2',
+					JSON.stringify({
+						links,
+						linkPreviews,
+						sessionToken,
+						step1Passed,
+						step1Feedback,
+						name,
+						email,
+						githubUrl,
+						lens,
+						problem,
+						solution,
+						repoRef,
+						savedAt: Date.now()
+					})
+				);
+			}
+			draftSavedLabel = `saved ${formatClockNow()}`;
+		} catch {
+			// Ignore localStorage quota errors
+		}
+		syncDraftToServer(false);
+	}
+
+	function looksFetchableUrl(raw: string): boolean {
+		const trimmed = raw.trim();
+		if (!trimmed || trimmed.length < 10) return false;
+		try {
+			const u = new URL(trimmed);
+			return (
+				(u.protocol === 'https:' || u.protocol === 'http:') &&
+				u.hostname.includes('.') &&
+				!u.hostname.endsWith('.')
+			);
+		} catch {
+			return false;
+		}
+	}
+
+	async function fetchLinkPreview(idx: number) {
+		const raw = links[idx]?.url?.trim() || '';
+		if (!looksFetchableUrl(raw)) {
+			if (!raw) {
+				linkPreviews[idx] = null;
+				linkPreviewLoading[idx] = false;
+			}
+			return;
+		}
+		if (linkPreviews[idx]?.url === raw && linkPreviews[idx]?.reachable) {
+			return;
+		}
+
+		const seq = ++previewSeq[idx];
+		linkPreviewLoading[idx] = true;
+		try {
+			const res = await fetch('/api/preview', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ url: raw })
+			});
+			if (seq !== previewSeq[idx]) return;
+			if (!res.ok) {
+				linkPreviewLoading[idx] = false;
+				return;
+			}
+			const out = (await res.json()) as SocialPreview;
+			if (seq !== previewSeq[idx]) return;
+			linkPreviews[idx] = out;
+			persistDraft();
+		} catch {
+			// Ignore transient preview errors while typing
+		} finally {
+			if (seq === previewSeq[idx]) {
+				linkPreviewLoading[idx] = false;
+			}
+		}
+	}
+
+	function onUrlInput(idx: number) {
+		persistDraft();
+		if (previewTimers[idx]) clearTimeout(previewTimers[idx]!);
+		const raw = links[idx]?.url?.trim() || '';
+		if (!raw) {
+			linkPreviews[idx] = null;
+			linkPreviewLoading[idx] = false;
+			return;
+		}
+		previewTimers[idx] = setTimeout(() => {
+			fetchLinkPreview(idx);
+		}, 450);
+	}
+
+	function onUrlPaste(idx: number) {
+		if (previewTimers[idx]) clearTimeout(previewTimers[idx]!);
+		setTimeout(() => {
+			persistDraft();
+			fetchLinkPreview(idx);
+		}, 25);
 	}
 
 	onMount(() => {
@@ -129,19 +368,54 @@
 			if (savedTheme === 'light') applyTheme(false);
 			else applyTheme(true);
 
-			const rawDraft = localStorage.getItem('paqi_help_draft_v1');
-			if (rawDraft) {
-				const d = JSON.parse(rawDraft);
-				if (Array.isArray(d.links) && d.links.length === 3) links = d.links;
-				if (typeof d.sessionToken === 'string') sessionToken = d.sessionToken;
-				if (d.step1Passed) step1Passed = true;
-				if (typeof d.name === 'string') name = d.name;
-				if (typeof d.email === 'string') email = d.email;
-				if (typeof d.githubUrl === 'string') githubUrl = d.githubUrl;
-				if (typeof d.lens === 'string') lens = d.lens;
-				if (typeof d.problem === 'string') problem = d.problem;
-				if (typeof d.solution === 'string') solution = d.solution;
-				if (typeof d.repoRef === 'string') repoRef = d.repoRef;
+			if (data.ticketContext?.valid && data.ticketContext.ticket) {
+				humanAnswer = data.ticketContext.draftHumanAnswer || '';
+				whyAirPollution = data.ticketContext.draftWhyAirPollution || '';
+				const rawStep3 = localStorage.getItem(`paqi_help_step3_${data.ticketContext.ticket}`);
+				if (rawStep3) {
+					const s3 = JSON.parse(rawStep3);
+					if (typeof s3.humanAnswer === 'string' && s3.humanAnswer.trim()) {
+						humanAnswer = s3.humanAnswer;
+					}
+					if (typeof s3.whyAirPollution === 'string' && s3.whyAirPollution.trim()) {
+						whyAirPollution = s3.whyAirPollution;
+					}
+					draftSavedLabel = 'draft restored';
+				}
+			} else {
+				const rawDraft =
+					localStorage.getItem('paqi_help_draft_v2') || localStorage.getItem('paqi_help_draft_v1');
+				if (rawDraft) {
+					const d = JSON.parse(rawDraft);
+					if (Array.isArray(d.links) && d.links.length === 3) links = d.links;
+					if (Array.isArray(d.linkPreviews) && d.linkPreviews.length === 3) {
+						linkPreviews = d.linkPreviews;
+					}
+					if (typeof d.sessionToken === 'string') sessionToken = d.sessionToken;
+					if (d.step1Passed) step1Passed = true;
+					const hasAnyLinks = links.some((l) => l.url.trim() || l.why.trim());
+					if (typeof d.step1Feedback === 'string' && (hasAnyLinks || d.step1Passed)) {
+						step1Feedback = d.step1Feedback;
+					}
+					if (typeof d.name === 'string') name = d.name;
+					if (typeof d.email === 'string') email = d.email;
+					if (typeof d.githubUrl === 'string') githubUrl = d.githubUrl;
+					if (typeof d.lens === 'string') lens = d.lens;
+					if (typeof d.problem === 'string') problem = d.problem;
+					if (typeof d.solution === 'string') solution = d.solution;
+					if (typeof d.repoRef === 'string') repoRef = d.repoRef;
+
+					const hasAny =
+						links.some((l) => l.url || l.why) || Boolean(name || email || problem || solution);
+					if (hasAny) draftSavedLabel = 'draft restored';
+
+					// Backfill any missing social card previews for restored links
+					for (let i = 0; i < 3; i++) {
+						if (looksFetchableUrl(links[i].url) && !linkPreviews[i]) {
+							fetchLinkPreview(i);
+						}
+					}
+				}
 			}
 		} catch {
 			// Ignore malformed local state
@@ -192,8 +466,24 @@
 				toggleTheme();
 			}
 		}
+
+		function onVisibilityChange() {
+			if (document.visibilityState === 'hidden' && draftSavedLabel) {
+				syncDraftToServer(true);
+			}
+		}
+
 		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		return () => {
+			stopStopwatch();
+			if (serverDraftTimer) clearTimeout(serverDraftTimer);
+			for (const t of previewTimers) {
+				if (t) clearTimeout(t);
+			}
+			window.removeEventListener('keydown', onKey);
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+		};
 	});
 
 	async function submitStep1(e: SubmitEvent) {
@@ -202,6 +492,9 @@
 		step1Feedback = null;
 		step1Busy = true;
 		persistDraft();
+		startStopwatch((ms) => {
+			step1ElapsedMs = ms;
+		});
 
 		try {
 			const res = await fetch('/api/step1', {
@@ -214,15 +507,34 @@
 				step1Error = out.error || 'Could not evaluate links right now.';
 				return;
 			}
+			if (Array.isArray(out.linkStatuses) && out.linkStatuses.length === 3) {
+				linkPreviews = out.linkStatuses.map(
+					(st: Partial<SocialPreview>, idx: number): SocialPreview => ({
+						url: links[idx].url,
+						normalizedUrl: st.url || links[idx].url,
+						hostname: linkPreviews[idx]?.hostname || '',
+						siteName: st.siteName || linkPreviews[idx]?.siteName || '',
+						reachable: Boolean(st.reachable),
+						botProtected: Boolean(linkPreviews[idx]?.botProtected),
+						isBareHomepage: Boolean(linkPreviews[idx]?.isBareHomepage),
+						title: st.title ?? linkPreviews[idx]?.title ?? null,
+						description: st.description ?? linkPreviews[idx]?.description ?? null,
+						image: st.image ?? linkPreviews[idx]?.image ?? null,
+						error: st.error ?? null
+					})
+				);
+			}
 			step1Feedback = out.feedback_for_candidate;
 			if (out.pass) {
 				step1Passed = true;
 				if (out.session_token) sessionToken = out.session_token;
-				persistDraft();
 			}
+			persistDraft();
 		} catch {
-			step1Error = 'Network error while verifying links. Check your connection and retry.';
+			step1Error =
+				'Network error while verifying links. Your entries are saved — check your connection and retry.';
 		} finally {
+			stopStopwatch();
 			step1Busy = false;
 		}
 	}
@@ -232,6 +544,9 @@
 		step2Error = null;
 		step2Busy = true;
 		persistDraft();
+		startStopwatch((ms) => {
+			step2ElapsedMs = ms;
+		});
 
 		try {
 			const res = await fetch('/api/step2', {
@@ -257,8 +572,9 @@
 			step2Done = true;
 			step2DoneMsg = out.message;
 		} catch {
-			step2Error = 'Network error submitting Step 2. Your draft is saved locally — please retry.';
+			step2Error = 'Network error submitting Step 2. Your draft is saved — please retry.';
 		} finally {
+			stopStopwatch();
 			step2Busy = false;
 		}
 	}
@@ -267,6 +583,7 @@
 		e.preventDefault();
 		if (!data.ticketContext?.ticket) return;
 		step3Error = null;
+		persistDraft();
 
 		if (essayWords < 50 || essayWords > 230) {
 			step3Error = `Keep your note between 50 and 230 words (target ~200 words; currently ${essayWords}).`;
@@ -278,6 +595,9 @@
 		}
 
 		step3Busy = true;
+		startStopwatch((ms) => {
+			step3ElapsedMs = ms;
+		});
 		try {
 			const fd = new FormData();
 			fd.set('ticket', data.ticketContext.ticket);
@@ -296,8 +616,10 @@
 			}
 			step3Done = true;
 		} catch {
-			step3Error = 'Network error uploading your Step 3 response. Please try again.';
+			step3Error =
+				'Network error uploading your Step 3 response. Your written draft is saved — please try again.';
 		} finally {
+			stopStopwatch();
 			step3Busy = false;
 		}
 	}
@@ -310,6 +632,13 @@
 		name="description"
 		content="Open data, geospatial AI, multispectral satellite remote sensing, SLCP tracking, atmospheric modelling, and visual science storytelling for cleaner air in Pakistan."
 	/>
+	<meta property="og:title" content="Help us trace Pakistan's air | PAQI · Hawanama" />
+	<meta
+		property="og:description"
+		content="Open technical brief and 3-step call for builders across geospatial AI, satellite remote sensing, SLCPs, atmospheric modelling, and visual science storytelling."
+	/>
+	<meta property="og:type" content="website" />
+	<meta name="twitter:card" content="summary" />
 </svelte:head>
 
 <Confetti trigger={confettiBurst} />
@@ -319,11 +648,10 @@
 	<header class="border-b px-4 py-4" style="border-color: var(--border);">
 		<nav class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 text-sm">
 			<div class="flex flex-wrap items-center gap-3">
-				<a
-					href="/"
-					class="brand-link text-base font-medium transition-opacity hover:opacity-80"
-				>
-					pakairquality<span style="color: var(--dim);">/</span><span class="brand-accent">help-us</span>
+				<a href="/" class="brand-link text-base font-medium transition-opacity hover:opacity-80">
+					pakairquality<span style="color: var(--dim);">/</span><span class="brand-accent"
+						>help-us</span
+					>
 				</a>
 
 				<button
@@ -345,19 +673,38 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-3 text-xs" style="color: var(--dim);">
-				<a href="https://hawanama.org" target="_blank" rel="noopener" class="transition-colors hover:text-[var(--text)]">
+				<a
+					href="https://hawanama.org"
+					target="_blank"
+					rel="noopener"
+					class="transition-colors hover:text-[var(--text)]"
+				>
 					hawanama
 				</a>
 				<span class="opacity-45">|</span>
-				<a href="https://emissions.hawanama.org" target="_blank" rel="noopener" class="transition-colors hover:text-[var(--text)]">
+				<a
+					href="https://emissions.hawanama.org"
+					target="_blank"
+					rel="noopener"
+					class="transition-colors hover:text-[var(--text)]"
+				>
 					emissions
 				</a>
 				<span class="opacity-45">|</span>
-				<a href="https://github.com/PakAirQuality/help-us" target="_blank" rel="noopener" class="transition-colors hover:text-[var(--text)]">
+				<a
+					href="https://github.com/PakAirQuality/help-us"
+					target="_blank"
+					rel="noopener"
+					class="transition-colors hover:text-[var(--text)]"
+				>
 					github
 				</a>
 				<span class="opacity-45">|</span>
-				<a href="/index.md" title="View raw Markdown version (or curl /llms.txt)" class="transition-colors hover:text-[var(--text)]">
+				<a
+					href="/index.md"
+					title="View raw Markdown version (or curl /llms.txt)"
+					class="transition-colors hover:text-[var(--text)]"
+				>
 					.md
 				</a>
 				<span class="opacity-45">|</span>
@@ -408,8 +755,6 @@
 				<span>Pakistan Air Quality Initiative (PAQI)</span>
 				<span class="mx-2 opacity-50">|</span>
 				<span>geospatial ai, slcps, atmospheric physics, agents, visual storytelling</span>
-				<span class="mx-2 opacity-50">|</span>
-				<a href="/index.md" class="hover:underline" style="color: var(--accent);">markdown (.md)</a>
 			</div>
 
 			<div class="terminal-prose blog-prose">
@@ -417,10 +762,10 @@
 					An open technical brief and live call for builders at
 					<a href="https://pakairquality.com" target="_blank" rel="noopener">PAQI</a>
 					and
-					<a href="https://hawanama.org" target="_blank" rel="noopener">Hawanama</a>.
-					Writing code got fast, so the real edge flipped to curiosity, physical rigour, and
-					ownership: tracing a number on a map all the way back to a satellite pass or raw packet,
-					fixing it, and telling the story clearly enough that a country acts.
+					<a href="https://hawanama.org" target="_blank" rel="noopener">Hawanama</a>. Writing code
+					got fast, so the real edge shifted to curiosity, physical rigour, and ownership: tracing a
+					number on a map all the way back to a satellite pass or raw packet, fixing it, and telling
+					the story clearly enough that a country acts.
 				</p>
 
 				<!-- Wide 8-slide khalido.dev presentation deck -->
@@ -496,29 +841,24 @@
 				<h2>changing the workflow &amp; what you get</h2>
 				<div class="my-4 grid grid-cols-1 gap-6 sm:grid-cols-2">
 					<div>
-						<h3 style="margin-top: 0;">you can build this yourself + kotools</h3>
+						<h3 style="margin-top: 0;">changing the workflow</h3>
 						<ul>
 							<li>
-								<strong>Re-engineer the workflow around real problems.</strong> Following Khalid
-								Omar's
-								<a
-									href="https://khalido.dev/blog/you-can-build-this-yourself"
-									target="_blank"
-									rel="noopener">You can build this yourself</a
-								>, chatbots and static dashboards do not move the needle — we wire frontier agents
-								directly into live satellite data, telemetry, and automated checks.
+								<strong>High-value AI rewrites the process.</strong> A few sharp, pipeable tools and
+								deterministic checks beat monolithic wrappers and ad-hoc chat.
 							</li>
 							<li>
-								<strong>A few sharp tools with receipts beat one vast platform.</strong> Following
-								<a href="https://kotools.khalido.dev/" target="_blank" rel="noopener">kotools</a>,
-								we build small, composable CLI tools and pipelines where deterministic code handles
-								the numbers and every figure carries a replayable receipt
-								(<a href="https://emissions.hawanama.org" target="_blank" rel="noopener">PakEmis</a>).
+								<strong>Trace every number to its source.</strong> Every figure carries a replayable
+								receipt (<a href="https://emissions.hawanama.org" target="_blank" rel="noopener"
+									>PakEmis</a
+								>), missing days stay empty rather than clamped or zero-filled, and plain physics,
+								SQL, or Python is always allowed to beat
+								<XkcdPopover />.
 							</li>
 							<li>
-								<strong>Own every line, and let plain code win.</strong> Start with one clean loop
-								(tools, docs, checks), trace every reading back to its source, and keep permission
-								not to use AI whenever plain physics, SQL, or Python wins.
+								<strong>Zero unverified AI slop.</strong> When doctors, journalists, researchers,
+								and courts cite your output, plausible-looking work you cannot explain is
+								net-negative.
 							</li>
 						</ul>
 					</div>
@@ -527,9 +867,9 @@
 						<h3 style="margin-top: 0;">what you get</h3>
 						<ul>
 							<li>
-								<strong>National and regional resonance.</strong> Work on a defining public-health,
-								glacier-security, and climate problem reaching across Pakistan and the South Asian
-								airshed.
+								<strong>National — and regional — resonance.</strong> Work on a defining
+								public-health, glacier-security, and climate problem whose outputs reach across
+								Pakistan and the South Asian airshed.
 							</li>
 							<li>
 								<strong>Frontier models and compute, unfiltered.</strong> Direct access to frontier
@@ -549,14 +889,28 @@
 				<section id="apply" class="mt-10 border-t pt-6" style="border-color: var(--border);">
 					<div class="flex flex-wrap items-baseline justify-between gap-2">
 						<h2 style="margin-top: 0;">help us — talk is cheap, build something useful</h2>
-						<a
-							href="https://github.com/PakAirQuality/help-us"
-							target="_blank"
-							rel="noopener"
-							class="text-xs"
-						>
-							source &amp; rubric: PakAirQuality/help-us ↗
-						</a>
+						<div class="flex flex-wrap items-center gap-3 text-xs">
+							{#if draftSavedLabel}
+								<span style="color: var(--success);">● {draftSavedLabel}</span>
+								{#if !step2Done && !step3Done}
+									<button
+										type="button"
+										onclick={clearLocalDraft}
+										class="cursor-pointer underline decoration-dotted underline-offset-4 opacity-75 hover:opacity-100"
+										style="color: var(--dim);"
+									>
+										clear
+									</button>
+								{/if}
+							{/if}
+							<a
+								href="https://github.com/PakAirQuality/help-us"
+								target="_blank"
+								rel="noopener"
+							>
+								source &amp; rubric: PakAirQuality/help-us ↗
+							</a>
+						</div>
 					</div>
 
 					{#if data.ticketContext}
@@ -605,8 +959,13 @@
 									</div>
 								{:else}
 									<form onsubmit={submitStep3} class="ascii-callout space-y-4">
-										<div class="text-xs font-semibold" style="color: var(--warn);">
-											[03 / 03] human in the loop
+										<div class="flex flex-wrap items-center justify-between gap-2">
+											<div class="text-xs font-semibold" style="color: var(--warn);">
+												[03 / 03] human in the loop
+											</div>
+											<span class="text-[11px]" style="color: var(--dim);">
+												entries auto-save as you type
+											</span>
 										</div>
 
 										{#if data.ticketContext.humanQuestion}
@@ -624,6 +983,7 @@
 													</span>
 													<textarea
 														bind:value={humanAnswer}
+														oninput={persistDraft}
 														rows="3"
 														required
 														placeholder="Direct, concrete answer..."
@@ -648,6 +1008,7 @@
 											</div>
 											<textarea
 												bind:value={whyAirPollution}
+												oninput={persistDraft}
 												rows="7"
 												required
 												placeholder="Skip generic preamble ('Air pollution is one of the most pressing challenges...'). Tell us plainly why this problem matters to you and one concrete thing you have built or created end-to-end."
@@ -675,12 +1036,36 @@
 											<div class="text-xs" style="color: var(--danger);">✗ {step3Error}</div>
 										{/if}
 
+										{#if step3Busy}
+											<div
+												class="space-y-2 rounded border p-3 text-xs"
+												style="border-color: var(--accent); background: var(--bg);"
+											>
+												<div class="flex items-center justify-between gap-2">
+													<span style="color: var(--text);">
+														Verifying PDF &amp; saving final application — please wait...
+													</span>
+													<span class="tabular-nums font-semibold" style="color: var(--accent);">
+														⏱ {formatElapsed(step3ElapsedMs)}
+													</span>
+												</div>
+												<div class="h-1 w-full overflow-hidden rounded" style="background: var(--surface-2);">
+													<div
+														class="h-full transition-[width] duration-150"
+														style="width: {progressFillPct(step3ElapsedMs, 3)}%; background: var(--accent);"
+													></div>
+												</div>
+											</div>
+										{/if}
+
 										<button
 											type="submit"
 											disabled={step3Busy || essayWords > 230}
 											class="terminal-btn"
 										>
-											{step3Busy ? 'uploading & saving...' : 'submit final application →'}
+											{step3Busy
+												? `uploading (${formatElapsed(step3ElapsedMs)})...`
+												: 'submit final application →'}
 										</button>
 									</form>
 								{/if}
@@ -690,7 +1075,7 @@
 						<p>
 							No cover letter or CV upfront. Show us what you read, pick one real problem on our
 							stack, and if there is a fit a human at PAQI will email you a personal follow-up
-							question and your Step 3 link.
+							question and your Step 3 link. Everything you type is saved automatically as you go.
 						</p>
 
 						<div class="space-y-4">
@@ -706,7 +1091,7 @@
 								</div>
 
 								<p class="text-xs leading-relaxed" style="color: var(--muted); margin: 0;">
-									Share 3 specific papers, essays, repositories, tools, or visual stories our team
+									Paste 3 specific papers, essays, repositories, tools, or visual stories our team
 									should read (geospatial or satellite ML, SLCPs and atmospheric physics, agentic
 									engineering and evals, visual data journalism, or Pakistan) plus one plain
 									sentence each on why.
@@ -715,39 +1100,55 @@
 								<form onsubmit={submitStep1} class="space-y-3">
 									{#each links as item, idx}
 										<div
-											class="grid grid-cols-1 gap-2 rounded border p-2.5 sm:grid-cols-[1fr_1.2fr]"
+											class="rounded border p-2.5"
 											style="border-color: var(--border); background: var(--bg);"
 										>
-											<div>
-												<label class="mb-1 block text-[10px]" style="color: var(--dim);" for="url-{idx}">
-													link 0{idx + 1} (https://...)
-												</label>
-												<input
-													id="url-{idx}"
-													type="url"
-													required
-													bind:value={item.url}
-													oninput={persistDraft}
-													placeholder="https://..."
-													class="terminal-input text-xs"
-												/>
-											</div>
-											<div>
-												<div class="mb-1 flex justify-between text-[10px]" style="color: var(--dim);">
-													<label for="why-{idx}">1-sentence why</label>
-													<span>{item.why.length}/200</span>
+											<div class="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.2fr]">
+												<div>
+													<label
+														class="mb-1 block text-[10px]"
+														style="color: var(--dim);"
+														for="url-{idx}"
+													>
+														link 0{idx + 1} (https://...)
+													</label>
+													<input
+														id="url-{idx}"
+														type="url"
+														required
+														bind:value={item.url}
+														oninput={() => onUrlInput(idx)}
+														onpaste={() => onUrlPaste(idx)}
+														onblur={() => fetchLinkPreview(idx)}
+														placeholder="https://..."
+														class="terminal-input text-xs"
+													/>
 												</div>
-												<input
-													id="why-{idx}"
-													type="text"
-													required
-													maxlength="200"
-													bind:value={item.why}
-													oninput={persistDraft}
-													placeholder="Why it stood out to you..."
-													class="terminal-input text-xs"
-												/>
+												<div>
+													<div
+														class="mb-1 flex justify-between text-[10px]"
+														style="color: var(--dim);"
+													>
+														<label for="why-{idx}">1-sentence why</label>
+														<span>{item.why.length}/200</span>
+													</div>
+													<input
+														id="why-{idx}"
+														type="text"
+														required
+														maxlength="200"
+														bind:value={item.why}
+														oninput={persistDraft}
+														placeholder="Why it stood out to you..."
+														class="terminal-input text-xs"
+													/>
+												</div>
 											</div>
+
+											<LinkPreviewCard
+												preview={linkPreviews[idx]}
+												loading={linkPreviewLoading[idx]}
+											/>
 										</div>
 									{/each}
 
@@ -768,9 +1169,31 @@
 										</div>
 									{/if}
 
+									{#if step1Busy}
+										<div
+											class="space-y-2 rounded border p-3 text-xs"
+											style="border-color: var(--accent); background: var(--bg);"
+											role="status"
+											aria-live="polite"
+										>
+											<div class="flex flex-wrap items-center justify-between gap-2">
+												<span style="color: var(--text);">{step1WaitMessage}</span>
+												<span class="tabular-nums font-semibold" style="color: var(--accent);">
+													⏱ {formatElapsed(step1ElapsedMs)}
+												</span>
+											</div>
+											<div class="h-1 w-full overflow-hidden rounded" style="background: var(--surface-2);">
+												<div
+													class="h-full transition-[width] duration-150"
+													style="width: {progressFillPct(step1ElapsedMs, 6.5)}%; background: var(--accent);"
+												></div>
+											</div>
+										</div>
+									{/if}
+
 									<button type="submit" disabled={step1Busy} class="terminal-btn">
 										{step1Busy
-											? 'verifying links & evaluating...'
+											? `verifying (${formatElapsed(step1ElapsedMs)})...`
 											: step1Passed
 												? 're-check links'
 												: 'verify & unlock step 02 →'}
@@ -786,7 +1209,9 @@
 											[02 / 03] one concrete problem + how you would ship &amp; verify it
 										</div>
 										{#if step2Done}
-											<span class="text-xs" style="color: var(--success);">✓ queued for human review</span>
+											<span class="text-xs" style="color: var(--success);"
+												>✓ queued for human review</span
+											>
 										{/if}
 									</div>
 
@@ -801,13 +1226,18 @@
 									{:else}
 										<p class="text-xs leading-relaxed" style="color: var(--muted); margin: 0;">
 											Explore
-											<a href="https://hawanama.org" target="_blank" rel="noopener">hawanama.org</a>,
-											<a href="https://emissions.hawanama.org" target="_blank" rel="noopener">emissions.hawanama.org</a>,
-											<a href="https://reports.hawanama.org" target="_blank" rel="noopener">reports.hawanama.org</a>,
-											or
-											<a href="https://pakairquality.com" target="_blank" rel="noopener">pakairquality.com</a>.
-											Propose one specific capability, satellite or SLCP model, tool, or visual story
-											we should build next.
+											<a href="https://hawanama.org" target="_blank" rel="noopener">hawanama.org</a
+											>,
+											<a href="https://emissions.hawanama.org" target="_blank" rel="noopener"
+												>emissions.hawanama.org</a
+											>,
+											<a href="https://reports.hawanama.org" target="_blank" rel="noopener"
+												>reports.hawanama.org</a
+											>, or
+											<a href="https://pakairquality.com" target="_blank" rel="noopener"
+												>pakairquality.com</a
+											>. Propose one specific capability, satellite or SLCP model, tool, or visual
+											story we should build next.
 										</p>
 
 										<form onsubmit={submitStep2} class="space-y-3.5">
@@ -837,7 +1267,10 @@
 											</div>
 
 											<div>
-												<div class="mb-1 flex justify-between text-xs" style="color: var(--muted);">
+												<div
+													class="mb-1 flex justify-between text-xs"
+													style="color: var(--muted);"
+												>
 													<label for="problem">the problem or opportunity</label>
 													<span style="color: {problemWords > 150 ? 'var(--danger)' : 'var(--dim)'};">
 														{problemWords} / 150 words
@@ -855,9 +1288,14 @@
 											</div>
 
 											<div>
-												<div class="mb-1 flex justify-between text-xs" style="color: var(--muted);">
+												<div
+													class="mb-1 flex justify-between text-xs"
+													style="color: var(--muted);"
+												>
 													<label for="solution">how you would build &amp; verify it</label>
-													<span style="color: {solutionWords > 200 ? 'var(--danger)' : 'var(--dim)'};">
+													<span
+														style="color: {solutionWords > 200 ? 'var(--danger)' : 'var(--dim)'};"
+													>
 														{solutionWords} / 200 words
 													</span>
 												</div>
@@ -874,7 +1312,11 @@
 
 											<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
 												<div>
-													<label for="cand-name" class="mb-1 block text-xs" style="color: var(--muted);">
+													<label
+														for="cand-name"
+														class="mb-1 block text-xs"
+														style="color: var(--muted);"
+													>
 														your name
 													</label>
 													<input
@@ -888,7 +1330,11 @@
 													/>
 												</div>
 												<div>
-													<label for="cand-work" class="mb-1 block text-xs" style="color: var(--muted);">
+													<label
+														for="cand-work"
+														class="mb-1 block text-xs"
+														style="color: var(--muted);"
+													>
 														github or portfolio url
 													</label>
 													<input
@@ -902,7 +1348,11 @@
 													/>
 												</div>
 												<div>
-													<label for="cand-email" class="mb-1 block text-xs" style="color: var(--muted);">
+													<label
+														for="cand-email"
+														class="mb-1 block text-xs"
+														style="color: var(--muted);"
+													>
 														email (for step 03 link)
 													</label>
 													<input
@@ -918,8 +1368,13 @@
 											</div>
 
 											<div>
-												<label for="repo-ref" class="mb-1 block text-[11px]" style="color: var(--dim);">
-													optional: link to a prototype, notebook, visual sketch, or issue/PR on @PakAirQuality
+												<label
+													for="repo-ref"
+													class="mb-1 block text-[11px]"
+													style="color: var(--dim);"
+												>
+													optional: link to a prototype, notebook, visual sketch, or issue/PR on
+													@PakAirQuality
 												</label>
 												<input
 													id="repo-ref"
@@ -935,8 +1390,35 @@
 												<div class="text-xs" style="color: var(--danger);">✗ {step2Error}</div>
 											{/if}
 
+											{#if step2Busy}
+												<div
+													class="space-y-2 rounded border p-3 text-xs"
+													style="border-color: var(--accent); background: var(--bg);"
+													role="status"
+													aria-live="polite"
+												>
+													<div class="flex flex-wrap items-center justify-between gap-2">
+														<span style="color: var(--text);">{step2WaitMessage}</span>
+														<span class="tabular-nums font-semibold" style="color: var(--accent);">
+															⏱ {formatElapsed(step2ElapsedMs)}
+														</span>
+													</div>
+													<div
+														class="h-1 w-full overflow-hidden rounded"
+														style="background: var(--surface-2);"
+													>
+														<div
+															class="h-full transition-[width] duration-150"
+															style="width: {progressFillPct(step2ElapsedMs, 5.5)}%; background: var(--accent);"
+														></div>
+													</div>
+												</div>
+											{/if}
+
 											<button type="submit" disabled={step2Busy} class="terminal-btn">
-												{step2Busy ? 'submitting proposal...' : 'send to PAQI for review →'}
+												{step2Busy
+													? `submitting (${formatElapsed(step2ElapsedMs)})...`
+													: 'send to PAQI for review →'}
 											</button>
 										</form>
 									{/if}
@@ -963,19 +1445,21 @@
 					{/if}
 				</section>
 
-				<!-- Curated 6 + 6 References -->
+				<!-- References & Reading -->
 				<section class="mt-10 border-t pt-6" style="border-color: var(--border);">
 					<h2 style="margin-top: 0;">references &amp; reading</h2>
 
 					<div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
 						<div>
-							<h3 style="margin-top: 0;">air quality, data &amp; organisations we admire</h3>
+							<h3 style="margin-top: 0;">PAQI platforms, research &amp; open code</h3>
 							<ul>
-								{#each AIR_QUALITY_REFERENCES as item}
+								{#each PAQI_REFERENCES as item}
 									<li class="text-xs leading-relaxed">
 										<a href={item.url} target="_blank" rel="noopener">{item.title}</a>{#if item.secondaryUrl}
 											{' '}and
-											<a href={item.secondaryUrl} target="_blank" rel="noopener">{item.secondaryLabel}</a>
+											<a href={item.secondaryUrl} target="_blank" rel="noopener"
+												>{item.secondaryLabel}</a
+											>
 										{/if}
 										<span style="color: var(--muted);"> — {item.note}</span>
 									</li>
@@ -998,6 +1482,26 @@
 							</ul>
 						</div>
 					</div>
+				</section>
+
+				<!-- Dedicated separate section: Organisations & researchers we admire -->
+				<section class="mt-8 border-t pt-6" style="border-color: var(--border);">
+					<h2 style="margin-top: 0;">organisations &amp; researchers we admire</h2>
+					<p class="text-xs leading-relaxed" style="color: var(--muted);">
+						Teams and analysts building honest environmental data, remote-sensing accountability,
+						and public science across the world:
+					</p>
+
+					<ul class="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
+						{#each ADMIRED_ORGS as org}
+							<li class="text-xs leading-relaxed">
+								<a href={org.url} target="_blank" rel="noopener">{org.title}</a>{#if org.region}
+									<span style="color: var(--dim);"> ({org.region})</span>
+								{/if}
+								<span style="color: var(--muted);"> — {org.note}</span>
+							</li>
+						{/each}
+					</ul>
 				</section>
 			</div>
 		</article>

@@ -9,6 +9,7 @@ import {
 	getUploadsDir
 } from '$lib/server/db';
 import { sendMail } from '$lib/server/mail';
+import { checkRateLimit } from '$lib/server/ratelimit';
 import type { RequestHandler } from './$types';
 
 const MAX_CV_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -19,7 +20,21 @@ function countWords(text: string): number {
 	return trimmed.split(/\s+/).length;
 }
 
-export const POST: RequestHandler = async ({ request, cookies }) => {
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+	let ip = 'local';
+	try {
+		ip = getClientAddress();
+	} catch {
+		// Ignore when unavailable in tests
+	}
+	const rl = checkRateLimit(`step3:${ip}`, 10, 60 * 60 * 1000);
+	if (!rl.allowed) {
+		return json(
+			{ error: `Too many upload attempts. Retry in ${rl.retryAfterSec}s.` },
+			{ status: 429 }
+		);
+	}
+
 	let form: FormData;
 	try {
 		form = await request.formData();

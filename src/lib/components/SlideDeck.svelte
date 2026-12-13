@@ -154,19 +154,18 @@
 					href: 'https://www.anthropic.com/research/working-with-ai'
 				},
 				{
-					label: 'OpenAI — How Orgs Use AI (8.3× gap)',
-					href: 'https://openai.com/index/how-organizations-use-ai-evidence-from-chatgpt/'
+					label: 'Anthropic — Employment at Anthropic (Oct 2026)',
+					href: 'https://www.anthropic.com/research/employment-at-anthropic'
 				},
 				{
-					label: 'Khalid Omar — You can build this yourself',
-					href: 'https://khalido.dev/blog/you-can-build-this-yourself'
-				},
-				{ label: 'kotools (khalido/kotools)', href: 'https://kotools.khalido.dev/' }
+					label: 'OpenAI — How Orgs Use AI (8.3× gap)',
+					href: 'https://openai.com/index/how-organizations-use-ai-evidence-from-chatgpt/'
+				}
 			],
 			notes: [
 				'Inside Anthropic: 6 hours of AI agent work per human hour company-wide (19× in R&D). Non-technical staff coding-agent sessions jumped from 2 to 90 a month.',
 				'Across 58 enterprises (~300 use cases): chatbots and static slide decks sit at the bottom of the value chart. Real gains come from re-engineering the workflow.',
-				'Following Khalid Omar and kotools: a few sharp composable CLI tools with deterministic outputs and receipts beat one vast opaque platform.'
+				'A few sharp composable CLI tools with deterministic outputs and receipts beat one vast opaque platform.'
 			]
 		},
 		{
@@ -195,11 +194,8 @@
 			kicker: 'WHAT TO DO NEXT · TALK IS CHEAP. BUILD SOMETHING USEFUL.',
 			title: 'Help us trace.',
 			refs: [
-				{
-					label: 'Khalid Omar — You can build this yourself',
-					href: 'https://khalido.dev/blog/you-can-build-this-yourself'
-				},
-				{ label: 'kotools (ko CLI)', href: 'https://kotools.khalido.dev/' },
+				{ label: 'Hawanama', href: 'https://hawanama.org' },
+				{ label: 'PakEmis Explorer', href: 'https://emissions.hawanama.org' },
 				{
 					label: 'PakAirQuality / help-us',
 					href: 'https://github.com/PakAirQuality/help-us'
@@ -926,8 +922,8 @@
 						<span style="color: var(--accent);"> 2 → 90 / month</span>
 					</div>
 					<div class="mt-1.5 text-xs sm:text-sm" style="color: var(--muted);">
-						Skip chatbots and static decks — re-engineer the workflow around sharp tools with receipts
-						(<a href="https://kotools.khalido.dev/" target="_blank" rel="noopener" class="underline decoration-dotted underline-offset-4" style="color: var(--accent);">kotools</a>).
+						Skip chatbots and static decks — re-engineer the workflow around sharp tools and
+						deterministic checks.
 					</div>
 				</div>
 			</div>
@@ -1000,13 +996,8 @@
 					<div class="grid grid-cols-[1.6rem_1fr] gap-3">
 						<span class="text-2xl font-bold leading-snug" style="color: var(--dim);">3</span>
 						<p class="text-sm font-medium leading-relaxed sm:text-base lg:text-[17px]" style="color: var(--heading);">
-							Own every number with a receipt — sharp composable tools (<a
-								href="https://kotools.khalido.dev/"
-								target="_blank"
-								rel="noopener"
-								class="underline decoration-dotted underline-offset-4"
-								style="color: var(--accent);">kotools</a
-							>-style), and keep permission to let plain code win.
+							Own every number with a receipt — sharp composable tools, deterministic checks, and
+							full permission to let plain physics or code win.
 						</p>
 					</div>
 

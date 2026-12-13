@@ -7,13 +7,16 @@ import { signToken, verifyToken } from '../src/lib/server/crypto';
 import {
 	approveCandidateForStep3,
 	completeStep3Submission,
-	createStep1Candidate,
 	getCandidateByTicket,
 	listAdminCandidates,
-	saveStep2Submission
+	listInProgressCandidates,
+	saveCandidateDraft,
+	saveStep2Submission,
+	saveStep3Draft,
+	upsertStep1Attempt
 } from '../src/lib/server/db';
-import { isPrivateOrReservedIp } from '../src/lib/server/urlcheck';
 import { renderPageMarkdown } from '../src/lib/server/markdown';
+import { extractHeadMeta, isPrivateOrReservedIp } from '../src/lib/server/urlcheck';
 
 describe('aqi invariants (never clamp or zero-fill)', () => {
 	it('keeps null/undefined readings null instead of zero-filling', () => {
@@ -38,6 +41,7 @@ describe('HMAC token signing & tamper resistance', () => {
 		const tok = signToken({ kind: 'step1', sub: 'cand-123', exp: Date.now() + 60_000 }, secret);
 		expect(verifyToken(tok, 'step1', secret)?.sub).toBe('cand-123');
 		expect(verifyToken(tok, 'admin', secret)).toBeNull();
+		expect(verifyToken(tok, 'draft', secret)).toBeNull();
 		expect(verifyToken(`${tok}x`, 'step1', secret)).toBeNull();
 	});
 
@@ -47,14 +51,16 @@ describe('HMAC token signing & tamper resistance', () => {
 	});
 });
 
-describe('SSRF private/reserved IP guard', () => {
-	it('blocks loopback, RFC1918, cloud metadata, and IPv6 local addresses', () => {
+describe('SSRF guard & OpenGraph social card parser', () => {
+	it('blocks loopback, RFC1918, cloud metadata, CGNAT, and IPv6 local addresses', () => {
 		expect(isPrivateOrReservedIp('127.0.0.1')).toBe(true);
 		expect(isPrivateOrReservedIp('169.254.169.254')).toBe(true);
 		expect(isPrivateOrReservedIp('10.0.0.8')).toBe(true);
 		expect(isPrivateOrReservedIp('192.168.1.1')).toBe(true);
 		expect(isPrivateOrReservedIp('172.20.0.1')).toBe(true);
+		expect(isPrivateOrReservedIp('100.64.0.5')).toBe(true);
 		expect(isPrivateOrReservedIp('::1')).toBe(true);
+		expect(isPrivateOrReservedIp('fe80::1')).toBe(true);
 		expect(isPrivateOrReservedIp('::ffff:127.0.0.1')).toBe(true);
 	});
 
@@ -62,9 +68,28 @@ describe('SSRF private/reserved IP guard', () => {
 		expect(isPrivateOrReservedIp('1.1.1.1')).toBe(false);
 		expect(isPrivateOrReservedIp('140.82.121.4')).toBe(false);
 	});
+
+	it('extracts OpenGraph & Twitter card image, decodes HTML entities, and blocks unsafe image schemes', () => {
+		const html = `<!doctype html><html><head>
+			<title>Fallback Title</title>
+			<meta content="Carbon Brief" property="og:site_name">
+			<meta property="og:title" content="How black carbon &amp; aerosols shape South Asian winters" />
+			<meta name="twitter:description" content="Satellite &amp; reanalysis breakdown&hellip;" />
+			<meta content="/assets/cards/winter-smog.png?w=1200&amp;v=2" property="og:image" />
+		</head><body></body></html>`;
+
+		const meta = extractHeadMeta(html, 'https://www.carbonbrief.org/south-asia-air/');
+		expect(meta.siteName).toBe('Carbon Brief');
+		expect(meta.title).toBe('How black carbon & aerosols shape South Asian winters');
+		expect(meta.description).toBe('Satellite & reanalysis breakdown…');
+		expect(meta.image).toBe('https://www.carbonbrief.org/assets/cards/winter-smog.png?w=1200&v=2');
+
+		const unsafeHtml = `<head><meta property="og:image" content="http://127.0.0.1:8080/secret.png"></head>`;
+		expect(extractHeadMeta(unsafeHtml, 'https://example.org/post').image).toBeNull();
+	});
 });
 
-describe('node:sqlite 3-step recruitment lifecycle', () => {
+describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
 	let tempDir = '';
 
 	beforeAll(() => {
@@ -76,8 +101,50 @@ describe('node:sqlite 3-step recruitment lifecycle', () => {
 		if (tempDir) rmSync(tempDir, { recursive: true, force: true });
 	});
 
-	it('progresses cleanly from Step 1 -> Step 2 -> Human Gate -> Step 3 COMPLETED', () => {
-		const id = createStep1Candidate({
+	it('persists drafts, failed Step 1 attempts, and progresses cleanly to Step 3 COMPLETED', () => {
+		// 1. Partial draft saved before submission
+		const draftId = saveCandidateDraft({
+			links: [
+				{ url: 'https://airqo.net/', why: 'African sensor calibration ML.' },
+				{ url: '', why: '' },
+				{ url: '', why: '' }
+			]
+		});
+		expect(draftId).toBeTruthy();
+		expect(listInProgressCandidates()[0]?.status).toBe('DRAFT');
+
+		// 2. Failed Step 1 attempt is preserved rather than discarded
+		const failedId = upsertStep1Attempt({
+			existingDraftId: draftId,
+			passed: false,
+			links: [
+				{
+					url: 'https://openai.com',
+					normalizedUrl: 'https://openai.com/',
+					reachable: true,
+					status: 200,
+					botProtected: false,
+					isBareHomepage: true,
+					title: 'OpenAI',
+					description: null,
+					error: null,
+					why: 'Good site.'
+				}
+			],
+			score: 3,
+			feedback: 'Link to specific pieces rather than bare homepages.',
+			internalNotes: 'Bare homepage.',
+			inspectedDevtools: false,
+			clearedSky: false,
+			openedNotes: false
+		});
+		expect(failedId).toBe(draftId);
+		expect(listInProgressCandidates()[0]?.status).toBe('STEP1_FAILED');
+
+		// 3. Passing Step 1 promotes the same candidate record to STEP1_PASSED
+		const id = upsertStep1Attempt({
+			existingDraftId: draftId,
+			passed: true,
 			links: [
 				{
 					url: 'https://khalido.dev/blog/you-can-build-this-yourself',
@@ -88,8 +155,9 @@ describe('node:sqlite 3-step recruitment lifecycle', () => {
 					isBareHomepage: false,
 					title: 'You can build this yourself',
 					description: null,
+					image: 'https://khalido.dev/og/you-can-build-this-yourself.png',
 					error: null,
-					why: 'Clear thesis on small high-ownership teams.'
+					why: 'Clear thesis on high-ownership teams.'
 				}
 			],
 			score: 9,
@@ -100,6 +168,14 @@ describe('node:sqlite 3-step recruitment lifecycle', () => {
 			openedNotes: true,
 			foundDeckEgg: false
 		});
+		expect(id).toBe(draftId);
+
+		// 4. Step 2 draft saved mid-typing, then submitted to PENDING_HUMAN
+		saveCandidateDraft({
+			existingId: id,
+			name: 'Amina Tariq',
+			problem: 'Drafting brick kiln detection idea...'
+		});
 
 		const step2Ok = saveStep2Submission({
 			id,
@@ -108,7 +184,8 @@ describe('node:sqlite 3-step recruitment lifecycle', () => {
 			githubUrl: 'https://github.com/example',
 			lens: 'geospatial-ml',
 			problem: 'Detect active brick kilns vs dormant structures across central Punjab from Sentinel-2.',
-			solution: 'Super-resolve Sentinel-2 bands + thermal Landsat cross-check validated against field polygons.',
+			solution:
+				'Super-resolve Sentinel-2 bands + thermal Landsat cross-check validated against field polygons.',
 			repoRef: null,
 			score: 9,
 			internalNotes: 'Strong geospatial fit.',
@@ -119,33 +196,47 @@ describe('node:sqlite 3-step recruitment lifecycle', () => {
 		});
 		expect(step2Ok).toBe(true);
 
+		// Subsequent stray draft calls never overwrite PENDING_HUMAN
+		saveCandidateDraft({ existingId: id, problem: 'Should not overwrite submitted proposal' });
 		const queue = listAdminCandidates();
 		expect(queue).toHaveLength(1);
 		expect(queue[0].status).toBe('PENDING_HUMAN');
+		expect(queue[0].problem).toContain('Sentinel-2');
 		expect(queue[0].inspected_devtools).toBe(1);
 		expect(queue[0].cleared_sky).toBe(1);
 		expect(queue[0].found_deck_egg).toBe(1);
 
+		// 5. Human gate approves & sends Step 3 ticket
 		const approved = approveCandidateForStep3(
 			id,
 			'How would you handle persistent December cloud/smog cover obscuring optical Sentinel-2 passes?'
 		);
 		expect(approved?.ticket).toBeTruthy();
 
-		const byTicket = getCandidateByTicket(approved!.ticket);
-		expect(byTicket?.status).toBe('APPROVED_STEP3');
-		expect(byTicket?.human_question).toContain('Sentinel-2');
+		// 6. Step 3 draft saved mid-writing before final PDF upload
+		const step3DraftSaved = saveStep3Draft({
+			ticket: approved!.ticket,
+			humanAnswer: 'Drafting SAR + TROPOMI fusion reply...',
+			whyAirPollution: 'Halfway through 200-word note...',
+			whyWordCount: 5
+		});
+		expect(step3DraftSaved).toBe(true);
+		expect(getCandidateByTicket(approved!.ticket)?.status).toBe('APPROVED_STEP3');
+		expect(getCandidateByTicket(approved!.ticket)?.human_answer).toContain('TROPOMI');
 
+		// 7. Final Step 3 completion
 		const completed = completeStep3Submission({
 			ticket: approved!.ticket,
-			humanAnswer: 'Fuse Sentinel-1 SAR backscatter with TROPOMI NO2/SO2 plumes during overcast stretches.',
+			humanAnswer:
+				'Fuse Sentinel-1 SAR backscatter with TROPOMI NO2/SO2 plumes during overcast stretches.',
 			whyAirPollution: 'Growing up in Lahore made winter air impossible to ignore...',
 			whyWordCount: 142,
 			cvFilename: `${id}_test.pdf`,
 			cvOriginalName: 'amina_cv.pdf',
 			cvSizeBytes: 84_000,
 			inspectedDevtools: true,
-			clearedSky: true
+			clearedSky: true,
+			foundDeckEgg: true
 		});
 		expect(completed?.status).toBe('COMPLETED');
 		expect(completed?.why_word_count).toBe(142);
@@ -153,7 +244,7 @@ describe('node:sqlite 3-step recruitment lifecycle', () => {
 });
 
 describe('markdown brief (/index.md & /llms.txt)', () => {
-	it('includes SLCPs, human in the loop, landscape report, and no unspaced em dashes', () => {
+	it('includes admired orgs, xkcd #1838, kotools only in references, and zero unspaced em dashes', () => {
 		const md = renderPageMarkdown(
 			{
 				live: false,
@@ -180,12 +271,29 @@ describe('markdown brief (/index.md & /llms.txt)', () => {
 			},
 			'https://help.hawanama.org'
 		);
-		expect(md).toContain('black carbon');
-		expect(md).toContain('methane');
-		expect(md).toContain('kotools');
-		expect(md).toContain('You can build this yourself');
-		expect(md).toContain('Human in the loop');
-		expect(md).toContain('https://doi.org/10.5281/zenodo.17629179');
+
+		const [bodyBeforeRefs, refsAndBelow] = md.split('## References & Reading');
+		expect(bodyBeforeRefs).toBeTruthy();
+		expect(refsAndBelow).toBeTruthy();
+
+		// Main body contains SLCPs, xkcd #1838, Human in the loop — and NO Khalid Omar / kotools name-drop
+		expect(bodyBeforeRefs).toContain('black carbon');
+		expect(bodyBeforeRefs).toContain('methane');
+		expect(bodyBeforeRefs).toContain('https://xkcd.com/1838/');
+		expect(bodyBeforeRefs).toContain('Human in the loop');
+		expect(bodyBeforeRefs.toLowerCase()).not.toContain('kotools');
+		expect(bodyBeforeRefs.toLowerCase()).not.toContain('khalid omar');
+
+		// References & Admired Orgs contain kotools, Landscape Report, AirQo, Lauri Myllyvirta, Carbon Brief
+		expect(refsAndBelow).toContain('kotools');
+		expect(refsAndBelow).toContain('https://doi.org/10.5281/zenodo.17629179');
+		expect(refsAndBelow).toContain('## Organisations & Researchers We Admire');
+		expect(refsAndBelow).toContain('AirQo');
+		expect(refsAndBelow).toContain('Lauri Myllyvirta & CREA');
+		expect(refsAndBelow).toContain('Carbon Brief');
+		expect(refsAndBelow).toContain('Climate TRACE');
+		expect(refsAndBelow).toContain('ICIMOD');
+
 		expect(md).not.toMatch(/[^\s|]—|—[^\s|]/);
 	});
 });

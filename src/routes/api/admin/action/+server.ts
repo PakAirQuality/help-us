@@ -3,6 +3,7 @@ import { getConfig } from '$lib/server/config';
 import { signToken, verifyAdminSecret, verifyToken } from '$lib/server/crypto';
 import { approveCandidateForStep3, rejectCandidate } from '$lib/server/db';
 import { sendMail } from '$lib/server/mail';
+import { checkRateLimit } from '$lib/server/ratelimit';
 import type { RequestHandler } from './$types';
 
 function isAuthorized(cookiesGet: (name: string) => string | undefined, authHeader: string | null) {
@@ -13,7 +14,7 @@ function isAuthorized(cookiesGet: (name: string) => string | undefined, authHead
 	return false;
 }
 
-export const POST: RequestHandler = async ({ request, cookies }) => {
+export const POST: RequestHandler = async ({ request, cookies, url, getClientAddress }) => {
 	let body: Record<string, unknown>;
 	try {
 		body = await request.json();
@@ -24,6 +25,20 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	const action = String(body.action || '');
 
 	if (action === 'login') {
+		let ip = 'local';
+		try {
+			ip = getClientAddress();
+		} catch {
+			// Ignore when unavailable in tests
+		}
+		const rl = checkRateLimit(`admin-login:${ip}`, 10, 15 * 60 * 1000);
+		if (!rl.allowed) {
+			return json(
+				{ error: `Too many sign-in attempts. Retry in ${rl.retryAfterSec}s.` },
+				{ status: 429 }
+			);
+		}
+
 		const tokenInput = typeof body.token === 'string' ? body.token : '';
 		if (!verifyAdminSecret(tokenInput)) {
 			return json({ error: 'Invalid ADMIN_TOKEN.' }, { status: 401 });
@@ -35,6 +50,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 		cookies.set('hw_admin', adminCookie, {
 			path: '/',
 			httpOnly: true,
+			secure: url.protocol === 'https:',
 			sameSite: 'lax',
 			maxAge: 14 * 24 * 60 * 60
 		});

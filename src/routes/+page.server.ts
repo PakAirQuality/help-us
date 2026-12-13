@@ -36,6 +36,8 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 					problem: row.problem,
 					solution: row.solution,
 					humanQuestion: row.human_question,
+					draftHumanAnswer: row.human_answer,
+					draftWhyAirPollution: row.why_air_pollution,
 					links
 				}
 			};
@@ -56,6 +58,8 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 				problem: null,
 				solution: null,
 				humanQuestion: null,
+				draftHumanAnswer: null,
+				draftWhyAirPollution: null,
 				links: []
 			}
 		};

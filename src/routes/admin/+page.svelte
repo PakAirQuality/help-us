@@ -15,7 +15,9 @@
 	const filtered = $derived(
 		filterStatus === 'ALL'
 			? data.candidates
-			: data.candidates.filter((c) => c.status === filterStatus)
+			: filterStatus === 'IN_PROGRESS'
+				? data.inProgress
+				: data.candidates.filter((c) => c.status === filterStatus)
 	);
 
 	async function login(e: SubmitEvent) {
@@ -130,7 +132,7 @@
 		</form>
 	{:else}
 		<div class="mb-5 flex flex-wrap items-center gap-2">
-			{#each ['ALL', 'PENDING_HUMAN', 'COMPLETED', 'APPROVED_STEP3', 'REJECTED'] as st}
+			{#each ['ALL', 'PENDING_HUMAN', 'COMPLETED', 'APPROVED_STEP3', 'REJECTED', 'IN_PROGRESS'] as st}
 				<button
 					type="button"
 					onclick={() => (filterStatus = st)}
@@ -144,7 +146,9 @@
 					{st}
 					({st === 'ALL'
 						? data.candidates.length
-						: data.candidates.filter((c) => c.status === st).length})
+						: st === 'IN_PROGRESS'
+							? data.inProgress.length
+							: data.candidates.filter((c) => c.status === st).length})
 				</button>
 			{/each}
 		</div>
@@ -242,31 +246,48 @@
 
 						<!-- Step 1 Links -->
 						<div>
-							<div class="mono mb-1 text-[11px]" style="color: var(--muted);">step 01 reading picks:</div>
-							<ul class="space-y-1">
+							<div class="mono mb-1.5 text-[11px]" style="color: var(--muted);">step 01 reading picks:</div>
+							<ul class="space-y-1.5">
 								{#each c.links as l}
-									<li>
-										<span class="mono" style="color: var(--accent);">→</span>
-										<a href={l.normalizedUrl || l.url} target="_blank" rel="noopener" class="underline">
-											{l.title || l.url}
-										</a>
-										<span style="color: var(--muted);"> — “{l.why}”</span>
+									<li class="flex items-start gap-2.5">
+										{#if l.image}
+											<img
+												src={l.image}
+												alt=""
+												loading="lazy"
+												referrerpolicy="no-referrer"
+												class="mt-0.5 h-8 w-14 shrink-0 rounded border object-cover"
+												style="border-color: var(--border);"
+											/>
+										{:else}
+											<span class="mono mt-0.5 shrink-0" style="color: var(--accent);">→</span>
+										{/if}
+										<div class="min-w-0">
+											<a href={l.normalizedUrl || l.url} target="_blank" rel="noopener" class="underline">
+												{l.title || l.url}
+											</a>
+											{#if l.why}
+												<span style="color: var(--muted);"> — “{l.why}”</span>
+											{/if}
+										</div>
 									</li>
 								{/each}
 							</ul>
 						</div>
 
 						<!-- Step 2 Problem & Solution -->
-						<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-							<div class="rounded border p-2.5" style="border-color: var(--border); background: var(--bg);">
-								<div class="mono mb-1 text-[11px]" style="color: var(--accent);">problem proposed</div>
-								<p class="whitespace-pre-wrap leading-relaxed">{c.problem}</p>
+						{#if c.problem || c.solution}
+							<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+								<div class="rounded border p-2.5" style="border-color: var(--border); background: var(--bg);">
+									<div class="mono mb-1 text-[11px]" style="color: var(--accent);">problem proposed</div>
+									<p class="whitespace-pre-wrap leading-relaxed">{c.problem || '—'}</p>
+								</div>
+								<div class="rounded border p-2.5" style="border-color: var(--border); background: var(--bg);">
+									<div class="mono mb-1 text-[11px]" style="color: var(--accent);">build &amp; verification plan</div>
+									<p class="whitespace-pre-wrap leading-relaxed">{c.solution || '—'}</p>
+								</div>
 							</div>
-							<div class="rounded border p-2.5" style="border-color: var(--border); background: var(--bg);">
-								<div class="mono mb-1 text-[11px]" style="color: var(--accent);">build &amp; verification plan</div>
-								<p class="whitespace-pre-wrap leading-relaxed">{c.solution}</p>
-							</div>
-						</div>
+						{/if}
 
 						<!-- Agent Triage Critique -->
 						{#if c.step2_internal_notes}
@@ -317,7 +338,7 @@
 						{/if}
 
 						<!-- Human Triage Controls -->
-						{#if c.status !== 'COMPLETED'}
+						{#if c.status !== 'COMPLETED' && c.status !== 'DRAFT' && c.status !== 'STEP1_FAILED'}
 							<div class="space-y-2 border-t pt-2.5" style="border-color: var(--border);">
 								<input
 									type="text"

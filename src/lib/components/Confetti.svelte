@@ -3,6 +3,7 @@
 
 	let { trigger = 0 }: { trigger: number } = $props();
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
+	let rafId = 0;
 
 	interface Particle {
 		x: number;
@@ -26,6 +27,7 @@
 		const ctx = canvas.getContext('2d');
 		if (!ctx) return;
 
+		if (rafId) cancelAnimationFrame(rafId);
 		const dpr = window.devicePixelRatio || 1;
 		const w = window.innerWidth;
 		const h = window.innerHeight;
@@ -79,13 +81,14 @@
 			}
 
 			if (alive && elapsed < 2700) {
-				requestAnimationFrame(frame);
+				rafId = requestAnimationFrame(frame);
 			} else {
+				rafId = 0;
 				ctx.clearRect(0, 0, w, h);
 			}
 		}
 
-		requestAnimationFrame(frame);
+		rafId = requestAnimationFrame(frame);
 	}
 
 	let lastTrigger = 0;
@@ -98,6 +101,9 @@
 
 	onMount(() => {
 		if (trigger > 0) launchBurst();
+		return () => {
+			if (rafId) cancelAnimationFrame(rafId);
+		};
 	});
 </script>
 

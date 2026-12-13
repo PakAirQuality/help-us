@@ -2,7 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getConfig } from './config';
 
 export interface SignedPayload {
-	kind: 'step1' | 'inspect' | 'sky' | 'deck_egg' | 'admin';
+	kind: 'draft' | 'step1' | 'inspect' | 'sky' | 'deck_egg' | 'admin';
 	sub?: string;
 	exp: number;
 }

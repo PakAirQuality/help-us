@@ -6,6 +6,8 @@ import { mintId } from './crypto';
 import type { CheckedUrl } from './urlcheck';
 
 export type CandidateStatus =
+	| 'DRAFT'
+	| 'STEP1_FAILED'
 	| 'STEP1_PASSED'
 	| 'PENDING_HUMAN'
 	| 'APPROVED_STEP3'
@@ -123,6 +125,207 @@ export function getDb(): DatabaseSync {
 	return db;
 }
 
+export function upsertStep1Attempt(params: {
+	existingDraftId?: string | null;
+	passed: boolean;
+	links: SubmittedLink[];
+	score: number;
+	feedback: string;
+	internalNotes: string;
+	inspectedDevtools: boolean;
+	clearedSky: boolean;
+	openedNotes: boolean;
+	foundDeckEgg?: boolean;
+}): string {
+	const db = getDb();
+	const now = new Date().toISOString();
+	const nextStatus: CandidateStatus = params.passed ? 'STEP1_PASSED' : 'STEP1_FAILED';
+
+	if (params.existingDraftId) {
+		const existing = getCandidateById(params.existingDraftId);
+		if (
+			existing &&
+			(existing.status === 'DRAFT' ||
+				existing.status === 'STEP1_FAILED' ||
+				existing.status === 'STEP1_PASSED')
+		) {
+			const finalStatus: CandidateStatus =
+				existing.status === 'STEP1_PASSED' && !params.passed ? 'STEP1_PASSED' : nextStatus;
+			db.prepare(
+				`UPDATE candidates
+				 SET updated_at = ?,
+				     status = ?,
+				     links_json = ?,
+				     step1_score = ?,
+				     step1_feedback = ?,
+				     step1_internal_notes = ?,
+				     inspected_devtools = MAX(inspected_devtools, ?),
+				     cleared_sky = MAX(cleared_sky, ?),
+				     opened_notes = MAX(opened_notes, ?),
+				     found_deck_egg = MAX(found_deck_egg, ?)
+				 WHERE id = ?`
+			).run(
+				now,
+				finalStatus,
+				JSON.stringify(params.links),
+				params.score,
+				params.feedback,
+				params.internalNotes,
+				params.inspectedDevtools ? 1 : 0,
+				params.clearedSky ? 1 : 0,
+				params.openedNotes ? 1 : 0,
+				params.foundDeckEgg ? 1 : 0,
+				existing.id
+			);
+			return existing.id;
+		}
+	}
+
+	const id = mintId();
+	db.prepare(
+		`INSERT INTO candidates (
+			id, created_at, updated_at, status, links_json,
+			step1_score, step1_feedback, step1_internal_notes,
+			inspected_devtools, cleared_sky, opened_notes, found_deck_egg
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	).run(
+		id,
+		now,
+		now,
+		nextStatus,
+		JSON.stringify(params.links),
+		params.score,
+		params.feedback,
+		params.internalNotes,
+		params.inspectedDevtools ? 1 : 0,
+		params.clearedSky ? 1 : 0,
+		params.openedNotes ? 1 : 0,
+		params.foundDeckEgg ? 1 : 0
+	);
+	return id;
+}
+
+export function saveCandidateDraft(params: {
+	existingId?: string | null;
+	links?: Array<{ url: string; why: string; title?: string | null; image?: string | null }>;
+	name?: string | null;
+	email?: string | null;
+	githubUrl?: string | null;
+	lens?: string | null;
+	problem?: string | null;
+	solution?: string | null;
+	repoRef?: string | null;
+	inspectedDevtools?: boolean;
+	clearedSky?: boolean;
+	openedNotes?: boolean;
+	foundDeckEgg?: boolean;
+}): string | null {
+	const db = getDb();
+	const now = new Date().toISOString();
+	const linksJson = params.links ? JSON.stringify(params.links) : null;
+
+	if (params.existingId) {
+		const existing = getCandidateById(params.existingId);
+		if (existing) {
+			// Never overwrite a submitted proposal with an unsubmitted draft
+			if (
+				existing.status !== 'DRAFT' &&
+				existing.status !== 'STEP1_FAILED' &&
+				existing.status !== 'STEP1_PASSED'
+			) {
+				return existing.id;
+			}
+			db.prepare(
+				`UPDATE candidates
+				 SET updated_at = ?,
+				     links_json = CASE WHEN ? IS NOT NULL AND status IN ('DRAFT', 'STEP1_FAILED') THEN ? ELSE links_json END,
+				     name = COALESCE(?, name),
+				     email = COALESCE(?, email),
+				     github_url = COALESCE(?, github_url),
+				     lens = COALESCE(?, lens),
+				     problem = COALESCE(?, problem),
+				     solution = COALESCE(?, solution),
+				     repo_ref = COALESCE(?, repo_ref),
+				     inspected_devtools = MAX(inspected_devtools, ?),
+				     cleared_sky = MAX(cleared_sky, ?),
+				     opened_notes = MAX(opened_notes, ?),
+				     found_deck_egg = MAX(found_deck_egg, ?)
+				 WHERE id = ?`
+			).run(
+				now,
+				linksJson,
+				linksJson,
+				params.name ?? null,
+				params.email ?? null,
+				params.githubUrl ?? null,
+				params.lens ?? null,
+				params.problem ?? null,
+				params.solution ?? null,
+				params.repoRef ?? null,
+				params.inspectedDevtools ? 1 : 0,
+				params.clearedSky ? 1 : 0,
+				params.openedNotes ? 1 : 0,
+				params.foundDeckEgg ? 1 : 0,
+				existing.id
+			);
+			return existing.id;
+		}
+	}
+
+	const hasAnyContent =
+		params.links?.some((l) => l.url.trim() || l.why.trim()) ||
+		Boolean(params.name?.trim() || params.email?.trim() || params.problem?.trim() || params.solution?.trim());
+	if (!hasAnyContent) return null;
+
+	const id = mintId();
+	db.prepare(
+		`INSERT INTO candidates (
+			id, created_at, updated_at, status, links_json,
+			step1_score, step1_feedback, step1_internal_notes,
+			name, email, github_url, lens, problem, solution, repo_ref,
+			inspected_devtools, cleared_sky, opened_notes, found_deck_egg
+		) VALUES (?, ?, ?, 'DRAFT', ?, 0, '', '[auto-saved draft]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	).run(
+		id,
+		now,
+		now,
+		linksJson ?? '[]',
+		params.name ?? null,
+		params.email ?? null,
+		params.githubUrl ?? null,
+		params.lens ?? null,
+		params.problem ?? null,
+		params.solution ?? null,
+		params.repoRef ?? null,
+		params.inspectedDevtools ? 1 : 0,
+		params.clearedSky ? 1 : 0,
+		params.openedNotes ? 1 : 0,
+		params.foundDeckEgg ? 1 : 0
+	);
+	return id;
+}
+
+export function saveStep3Draft(params: {
+	ticket: string;
+	humanAnswer: string | null;
+	whyAirPollution: string | null;
+	whyWordCount: number | null;
+}): boolean {
+	const db = getDb();
+	const now = new Date().toISOString();
+	const res = db
+		.prepare(
+			`UPDATE candidates
+			 SET updated_at = ?,
+			     human_answer = ?,
+			     why_air_pollution = ?,
+			     why_word_count = ?
+			 WHERE ticket = ? AND status = 'APPROVED_STEP3'`
+		)
+		.run(now, params.humanAnswer, params.whyAirPollution, params.whyWordCount, params.ticket);
+	return Number(res.changes) > 0;
+}
+
 export function createStep1Candidate(params: {
 	links: SubmittedLink[];
 	score: number;
@@ -234,7 +437,7 @@ export function listAdminCandidates(): CandidateRow[] {
 	return getDb()
 		.prepare(
 			`SELECT * FROM candidates
-			 WHERE status != 'STEP1_PASSED'
+			 WHERE status NOT IN ('DRAFT', 'STEP1_FAILED', 'STEP1_PASSED')
 			 ORDER BY
 			   CASE status
 			     WHEN 'PENDING_HUMAN' THEN 0
@@ -243,6 +446,23 @@ export function listAdminCandidates(): CandidateRow[] {
 			     ELSE 3
 			   END,
 			   updated_at DESC`
+		)
+		.all() as unknown as CandidateRow[];
+}
+
+export function listInProgressCandidates(): CandidateRow[] {
+	return getDb()
+		.prepare(
+			`SELECT * FROM candidates
+			 WHERE status IN ('STEP1_PASSED', 'STEP1_FAILED', 'DRAFT')
+			 ORDER BY
+			   CASE status
+			     WHEN 'STEP1_PASSED' THEN 0
+			     WHEN 'STEP1_FAILED' THEN 1
+			     ELSE 2
+			   END,
+			   updated_at DESC
+			 LIMIT 100`
 		)
 		.all() as unknown as CandidateRow[];
 }

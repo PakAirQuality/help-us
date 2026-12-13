@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { signToken, verifyToken } from '$lib/server/crypto';
-import { createStep1Candidate, type SubmittedLink } from '$lib/server/db';
+import { upsertStep1Attempt, type SubmittedLink } from '$lib/server/db';
 import { evaluateStep1Links } from '$lib/server/eval';
 import { checkRateLimit } from '$lib/server/ratelimit';
 import { verifyAndInspectUrl } from '$lib/server/urlcheck';
@@ -81,25 +81,18 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 
 	const evaluation = await evaluateStep1Links(submittedLinks);
 
-	if (!evaluation.pass) {
-		// Never leak numeric score or internal_notes to client
-		return json({
-			pass: false,
-			feedback_for_candidate: evaluation.feedback_for_candidate,
-			linkStatuses: submittedLinks.map((l) => ({
-				url: l.url,
-				reachable: l.reachable,
-				title: l.title,
-				error: l.error
-			}))
-		});
-	}
-
 	const inspectedDevtools = Boolean(verifyToken(cookies.get('hw_inspect'), 'inspect'));
 	const clearedSky = Boolean(verifyToken(cookies.get('hw_sky'), 'sky'));
 	const foundDeckEgg = Boolean(verifyToken(cookies.get('hw_deck_egg'), 'deck_egg'));
+	const existingDraft =
+		verifyToken(cookies.get('hw_step1'), 'step1')?.sub ||
+		verifyToken(cookies.get('hw_draft'), 'draft')?.sub ||
+		null;
 
-	const candidateId = createStep1Candidate({
+	// Save every Step 1 attempt (both passes and fails) so nothing entered is discarded
+	const candidateId = upsertStep1Attempt({
+		existingDraftId: existingDraft,
+		passed: evaluation.pass,
 		links: submittedLinks,
 		score: evaluation.score,
 		feedback: evaluation.feedback_for_candidate,
@@ -109,6 +102,35 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 		openedNotes: Boolean(body.openedNotes),
 		foundDeckEgg
 	});
+
+	const draftCookie = signToken({
+		kind: 'draft',
+		sub: candidateId,
+		exp: Date.now() + 30 * 24 * 60 * 60 * 1000
+	});
+	cookies.set('hw_draft', draftCookie, {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		maxAge: 30 * 24 * 60 * 60
+	});
+
+	if (!evaluation.pass) {
+		// Never leak numeric score or internal_notes to client
+		return json({
+			pass: false,
+			feedback_for_candidate: evaluation.feedback_for_candidate,
+			linkStatuses: submittedLinks.map((l) => ({
+				url: l.url,
+				reachable: l.reachable,
+				title: l.title,
+				image: l.image ?? null,
+				siteName: l.siteName ?? l.hostname ?? null,
+				description: l.description,
+				error: l.error
+			}))
+		});
+	}
 
 	const sessionToken = signToken({
 		kind: 'step1',
@@ -131,6 +153,9 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 			url: l.url,
 			reachable: l.reachable,
 			title: l.title,
+			image: l.image ?? null,
+			siteName: l.siteName ?? l.hostname ?? null,
+			description: l.description,
 			error: null
 		}))
 	});
