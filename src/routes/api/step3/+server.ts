@@ -73,6 +73,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 
 	const inspectedDevtools = Boolean(verifyToken(cookies.get('hw_inspect'), 'inspect'));
 	const clearedSky = Boolean(verifyToken(cookies.get('hw_sky'), 'sky'));
+	const foundDeckEgg = Boolean(verifyToken(cookies.get('hw_deck_egg'), 'deck_egg'));
 
 	const updated = completeStep3Submission({
 		ticket,
@@ -83,7 +84,8 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 		cvOriginalName: cvEntry.name.slice(0, 160),
 		cvSizeBytes: buf.byteLength,
 		inspectedDevtools,
-		clearedSky
+		clearedSky,
+		foundDeckEgg
 	});
 
 	if (!updated) {

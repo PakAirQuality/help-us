@@ -37,6 +37,7 @@ export interface CandidateRow {
 	inspected_devtools: number;
 	cleared_sky: number;
 	opened_notes: number;
+	found_deck_egg: number;
 	human_question: string | null;
 	ticket: string | null;
 	approved_at: string | null;
@@ -94,6 +95,7 @@ export function getDb(): DatabaseSync {
 			inspected_devtools INTEGER NOT NULL DEFAULT 0,
 			cleared_sky INTEGER NOT NULL DEFAULT 0,
 			opened_notes INTEGER NOT NULL DEFAULT 0,
+			found_deck_egg INTEGER NOT NULL DEFAULT 0,
 			human_question TEXT,
 			ticket TEXT UNIQUE,
 			approved_at TEXT,
@@ -110,6 +112,12 @@ export function getDb(): DatabaseSync {
 		CREATE INDEX IF NOT EXISTS idx_candidates_ticket ON candidates(ticket);
 	`);
 
+	// Idempotent schema migration for pre-existing local databases
+	const cols = db.prepare(`PRAGMA table_info(candidates)`).all() as Array<{ name: string }>;
+	if (!cols.some((c) => c.name === 'found_deck_egg')) {
+		db.exec(`ALTER TABLE candidates ADD COLUMN found_deck_egg INTEGER NOT NULL DEFAULT 0;`);
+	}
+
 	dbInstance = db;
 	dbPathUsed = targetPath;
 	return db;
@@ -123,6 +131,7 @@ export function createStep1Candidate(params: {
 	inspectedDevtools: boolean;
 	clearedSky: boolean;
 	openedNotes: boolean;
+	foundDeckEgg?: boolean;
 }): string {
 	const db = getDb();
 	const id = mintId();
@@ -131,8 +140,8 @@ export function createStep1Candidate(params: {
 		`INSERT INTO candidates (
 			id, created_at, updated_at, status, links_json,
 			step1_score, step1_feedback, step1_internal_notes,
-			inspected_devtools, cleared_sky, opened_notes
-		) VALUES (?, ?, ?, 'STEP1_PASSED', ?, ?, ?, ?, ?, ?, ?)`
+			inspected_devtools, cleared_sky, opened_notes, found_deck_egg
+		) VALUES (?, ?, ?, 'STEP1_PASSED', ?, ?, ?, ?, ?, ?, ?, ?)`
 	).run(
 		id,
 		now,
@@ -143,7 +152,8 @@ export function createStep1Candidate(params: {
 		params.internalNotes,
 		params.inspectedDevtools ? 1 : 0,
 		params.clearedSky ? 1 : 0,
-		params.openedNotes ? 1 : 0
+		params.openedNotes ? 1 : 0,
+		params.foundDeckEgg ? 1 : 0
 	);
 	return id;
 }
@@ -162,6 +172,7 @@ export function saveStep2Submission(params: {
 	inspectedDevtools: boolean;
 	clearedSky: boolean;
 	openedNotes: boolean;
+	foundDeckEgg?: boolean;
 }): boolean {
 	const db = getDb();
 	const now = new Date().toISOString();
@@ -181,7 +192,8 @@ export function saveStep2Submission(params: {
 			     step2_internal_notes = ?,
 			     inspected_devtools = MAX(inspected_devtools, ?),
 			     cleared_sky = MAX(cleared_sky, ?),
-			     opened_notes = MAX(opened_notes, ?)
+			     opened_notes = MAX(opened_notes, ?),
+			     found_deck_egg = MAX(found_deck_egg, ?)
 			 WHERE id = ? AND status IN ('STEP1_PASSED', 'PENDING_HUMAN')`
 		)
 		.run(
@@ -198,6 +210,7 @@ export function saveStep2Submission(params: {
 			params.inspectedDevtools ? 1 : 0,
 			params.clearedSky ? 1 : 0,
 			params.openedNotes ? 1 : 0,
+			params.foundDeckEgg ? 1 : 0,
 			params.id
 		);
 	return Number(result.changes) > 0;
@@ -274,6 +287,7 @@ export function completeStep3Submission(params: {
 	cvSizeBytes: number;
 	inspectedDevtools: boolean;
 	clearedSky: boolean;
+	foundDeckEgg?: boolean;
 }): CandidateRow | null {
 	const db = getDb();
 	const now = new Date().toISOString();
@@ -290,7 +304,8 @@ export function completeStep3Submission(params: {
 			     cv_size_bytes = ?,
 			     completed_at = ?,
 			     inspected_devtools = MAX(inspected_devtools, ?),
-			     cleared_sky = MAX(cleared_sky, ?)
+			     cleared_sky = MAX(cleared_sky, ?),
+			     found_deck_egg = MAX(found_deck_egg, ?)
 			 WHERE ticket = ? AND status IN ('APPROVED_STEP3', 'COMPLETED')`
 		)
 		.run(
@@ -304,6 +319,7 @@ export function completeStep3Submission(params: {
 			now,
 			params.inspectedDevtools ? 1 : 0,
 			params.clearedSky ? 1 : 0,
+			params.foundDeckEgg ? 1 : 0,
 			params.ticket
 		);
 	if (Number(res.changes) === 0) return null;

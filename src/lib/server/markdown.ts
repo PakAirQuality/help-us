@@ -37,14 +37,14 @@ ${cityRows}
 
 ## 8-Slide Narrative Summary
 
-1. **Evidence for cleaner air in Pakistan.** — Ten years of turning invisible pollution into an open national record (2016 to 2026), from one sensor in Lahore to national infrastructure.
-2. **Solving air pollution solves everything.** — Air is where every physical system in a country meets: energy and backup diesel gensets, transport and fuel standards, industrial boilers and brick kilns, crop residue, and Short-Lived Climate Pollutants (SLCPs), especially black carbon accelerating Hindu Kush-Himalaya glacier melt and methane (CH4).
-3. **Ten years of measuring what nobody else would publish.** — Open CC BY 4.0 data and MIT code across hawanama.org, emissions.hawanama.org (PakEmis), reports.hawanama.org, and pakairquality.com. London, Los Angeles, and Beijing proved severe pollution is solvable.
-4. **Software is eating the world — exponentially.** — Two shifts at once: AI share approaching 100%, while total software and scientific output expands 20-50x past the human baseline.
-5. **Small high-agency teams doing the work of dozens.** — Ethan Mollick's observation across real industries, without big-firm turf politics slowing public-interest work at PAQI.
-6. **High-value AI means changing the workflow.** — Empirical evidence from Anthropic Research (6:1 agent-to-human hours, 2 to 90 coding-agent sessions/month for non-technical staff, OpenAI/Wharton 8.3x adopter gap), sharp composable CLI tools (kotools), and Simon Willison's verification-first agentic engineering patterns.
+1. **Evidence for cleaner air.** — Open air-quality science for Pakistan (2016 to 2026): measure the problem, trace the source.
+2. **Solving air pollution solves everything.** — −4.4 years of life lost in Lahore (EPIC AQLI). Air is where every physical system meets: energy, transport, industry, agriculture, and Short-Lived Climate Pollutants (SLCPs), especially black carbon accelerating Hindu Kush-Himalaya glacier melt and methane (CH4).
+3. **Measuring what nobody else would publish.** — Open CC BY 4.0 data and MIT code across hawanama.org, emissions.hawanama.org (PakEmis), reports.hawanama.org, and pakairquality.com. London, Los Angeles, and Beijing proved clean air (WHO <= 15 µg/m³) is achievable.
+4. **Software is eating the world — exponentially.** — Two shifts at once: AI share approaching 100%, while total software output expands 20–50x past the human baseline.
+5. **2-3 people doing the work of dozens.** — Ethan Mollick's observation inside big firms, where legacy politics slows teams down while PAQI ships directly into open public science.
+6. **High-value AI means changing the workflow.** — Empirical evidence from Anthropic Research (6:1 agent-to-human hours, 2 in 3 buying AI capacity, non-technical staff jumping 2 to 90 coding-agent sessions/month), paired with Khalid Omar's You can build this yourself and kotools (sharp CLI tools + receipts).
 7. **What real ownership looks like.** — Can someone on your team trace a number on a dashboard all the way back to the source, fix it, understand what the fix means, and update the eval?
-8. **Help us trace.** — Talk is cheap. Build something useful. Trace sources from orbit, trace air through the boundary layer, trace SLCPs and figures to receipts, and trace the human story clearly.
+8. **Help us trace.** — Talk is cheap. Build something useful. Trace sources & SLCPs from orbit, model the boundary layer, own every number with a receipt, and tell the human story clearly.
 
 ## What We Are Building Next
 
@@ -55,11 +55,11 @@ Our ground-monitoring ingestion is already operational. The next leap comes from
 - **Near-real-time atmospheric and boundary-layer modelling:** Fast physics-informed and neural transport, dispersion, and winter inversion models over the Indo-Gangetic Plain.
 - **Visual journalism, animation, and connecting the dots:** AI-native graphic designers, animators, interactive cartographers, and science-communication writers who make atmospheric evidence unmistakable.
 
-## Changing the Workflow (and Simon Willison's Agentic Patterns)
+## Changing the Workflow (You can build this yourself + kotools)
 
-- **Writing code is cheap now; good code still has a cost.** We pair red/green automated tests and agentic manual verification with composable CLI tools (kotools-style) so agents prove their work against real outputs.
-- **Never inflict unreviewed code on collaborators.** Every published figure carries a replayable receipt (PakEmis) and clear human walkthroughs; missing days stay empty, never clamped or zero-filled.
-- **Plain physics, SQL, or Python is always allowed to beat an LLM.**
+- **Re-engineer the workflow around real problems:** Following Khalid Omar's [You can build this yourself](https://khalido.dev/blog/you-can-build-this-yourself), chatbots and static dashboards do not move the needle — we wire frontier agents directly into live satellite imagery, telemetry, and automated checks.
+- **A few sharp tools with receipts beat one vast platform:** Following [kotools](https://kotools.khalido.dev/), we build small, composable CLI tools and pipelines where deterministic code handles the numbers and every figure carries a replayable receipt (PakEmis).
+- **Own every line, and let plain code win:** Start with one clean loop (tools, docs, checks), trace every reading back to its source, and keep permission not to use AI whenever plain physics, SQL, or Python wins. Missing days stay empty, never clamped or zero-filled.
 
 ## What You Get
 

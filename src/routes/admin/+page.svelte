@@ -221,6 +221,14 @@
 										[cleared the sky]
 									</span>
 								{/if}
+								{#if c.found_deck_egg}
+									<span
+										class="rounded border px-1.5 py-0.5"
+										style="border-color: var(--warn); color: var(--warn);"
+									>
+										[found deck trace]
+									</span>
+								{/if}
 								{#if c.opened_notes}
 									<span
 										class="rounded border px-1.5 py-0.5"

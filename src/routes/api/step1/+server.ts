@@ -97,6 +97,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 
 	const inspectedDevtools = Boolean(verifyToken(cookies.get('hw_inspect'), 'inspect'));
 	const clearedSky = Boolean(verifyToken(cookies.get('hw_sky'), 'sky'));
+	const foundDeckEgg = Boolean(verifyToken(cookies.get('hw_deck_egg'), 'deck_egg'));
 
 	const candidateId = createStep1Candidate({
 		links: submittedLinks,
@@ -105,7 +106,8 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 		internalNotes: evaluation.internal_notes,
 		inspectedDevtools,
 		clearedSky,
-		openedNotes: Boolean(body.openedNotes)
+		openedNotes: Boolean(body.openedNotes),
+		foundDeckEgg
 	});
 
 	const sessionToken = signToken({

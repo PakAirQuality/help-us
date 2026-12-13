@@ -321,10 +321,9 @@
 			<div class="flex flex-wrap items-center gap-3">
 				<a
 					href="/"
-					class="text-base font-medium transition-colors hover:opacity-80"
-					style="color: var(--text);"
+					class="brand-link text-base font-medium transition-opacity hover:opacity-80"
 				>
-					pakairquality<span style="color: var(--dim);">/</span><span style="color: var(--accent);">help-us</span>
+					pakairquality<span style="color: var(--dim);">/</span><span class="brand-accent">help-us</span>
 				</a>
 
 				<button
@@ -435,6 +434,9 @@
 					onNotesOpened={() => {
 						openedNotes = true;
 					}}
+					onDeckEggFound={() => {
+						fetch('/api/deck-egg', { method: 'POST' }).catch(() => {});
+					}}
 				/>
 
 				<h2>what we are building next</h2>
@@ -494,28 +496,29 @@
 				<h2>changing the workflow &amp; what you get</h2>
 				<div class="my-4 grid grid-cols-1 gap-6 sm:grid-cols-2">
 					<div>
-						<h3 style="margin-top: 0;">how we work with agents</h3>
+						<h3 style="margin-top: 0;">you can build this yourself + kotools</h3>
 						<ul>
 							<li>
-								<strong>Writing code is cheap; good code still has a cost.</strong> Following Simon
-								Willison's
+								<strong>Re-engineer the workflow around real problems.</strong> Following Khalid
+								Omar's
 								<a
-									href="https://simonwillison.net/guides/agentic-engineering-patterns/"
+									href="https://khalido.dev/blog/you-can-build-this-yourself"
 									target="_blank"
-									rel="noopener">Agentic Engineering Patterns</a
-								>, we use red/green tests and agentic manual verification so models prove every
-								change against real outputs.
+									rel="noopener">You can build this yourself</a
+								>, chatbots and static dashboards do not move the needle — we wire frontier agents
+								directly into live satellite data, telemetry, and automated checks.
 							</li>
 							<li>
-								<strong>Never inflict unreviewed code on collaborators.</strong> Pair linear
-								walkthroughs and interactive explanations with replayable SHA-256 receipts
-								(<a href="https://emissions.hawanama.org" target="_blank" rel="noopener">PakEmis</a
-								>) and sharp CLI tools
-								(<a href="https://kotools.khalido.dev/" target="_blank" rel="noopener">kotools</a>).
+								<strong>A few sharp tools with receipts beat one vast platform.</strong> Following
+								<a href="https://kotools.khalido.dev/" target="_blank" rel="noopener">kotools</a>,
+								we build small, composable CLI tools and pipelines where deterministic code handles
+								the numbers and every figure carries a replayable receipt
+								(<a href="https://emissions.hawanama.org" target="_blank" rel="noopener">PakEmis</a>).
 							</li>
 							<li>
-								<strong>Plain physics and code are allowed to win.</strong> Missing days stay empty,
-								never clamped or zero-filled.
+								<strong>Own every line, and let plain code win.</strong> Start with one clean loop
+								(tools, docs, checks), trace every reading back to its source, and keep permission
+								not to use AI whenever plain physics, SQL, or Python wins.
 							</li>
 						</ul>
 					</div>

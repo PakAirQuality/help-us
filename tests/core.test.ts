@@ -97,7 +97,8 @@ describe('node:sqlite 3-step recruitment lifecycle', () => {
 			internalNotes: 'High signal.',
 			inspectedDevtools: true,
 			clearedSky: false,
-			openedNotes: true
+			openedNotes: true,
+			foundDeckEgg: false
 		});
 
 		const step2Ok = saveStep2Submission({
@@ -113,7 +114,8 @@ describe('node:sqlite 3-step recruitment lifecycle', () => {
 			internalNotes: 'Strong geospatial fit.',
 			inspectedDevtools: true,
 			clearedSky: true,
-			openedNotes: true
+			openedNotes: true,
+			foundDeckEgg: true
 		});
 		expect(step2Ok).toBe(true);
 
@@ -122,6 +124,7 @@ describe('node:sqlite 3-step recruitment lifecycle', () => {
 		expect(queue[0].status).toBe('PENDING_HUMAN');
 		expect(queue[0].inspected_devtools).toBe(1);
 		expect(queue[0].cleared_sky).toBe(1);
+		expect(queue[0].found_deck_egg).toBe(1);
 
 		const approved = approveCandidateForStep3(
 			id,
@@ -179,6 +182,8 @@ describe('markdown brief (/index.md & /llms.txt)', () => {
 		);
 		expect(md).toContain('black carbon');
 		expect(md).toContain('methane');
+		expect(md).toContain('kotools');
+		expect(md).toContain('You can build this yourself');
 		expect(md).toContain('Human in the loop');
 		expect(md).toContain('https://doi.org/10.5281/zenodo.17629179');
 		expect(md).not.toMatch(/[^\s|]—|—[^\s|]/);

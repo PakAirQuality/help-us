@@ -43,37 +43,31 @@ export const AIR_QUALITY_REFERENCES: ReadingLink[] = [
 	}
 ];
 
-// 6 curated workflow, agentic engineering & craft links
+// 5 curated workflow, tools & craft links (centred on Khalid Omar & kotools)
 export const CRAFT_REFERENCES: ReadingLink[] = [
 	{
 		author: 'Khalid Omar',
 		title: 'You can build this yourself',
 		url: 'https://khalido.dev/blog/you-can-build-this-yourself',
-		note: 'Small teams changing the workflow with agents, real ownership, and zero vendor bloat.'
+		note: 'Re-engineering workflows with agents, real ownership, and letting plain code win.'
 	},
 	{
 		author: 'Khalid Omar',
 		title: 'kotools (ko CLI)',
 		url: 'https://kotools.khalido.dev/',
-		note: 'Sharp composable CLI tools and agents with receipts: a few sharp tools beat one vast one.'
-	},
-	{
-		author: 'Simon Willison',
-		title: 'Agentic Engineering Patterns',
-		url: 'https://simonwillison.net/guides/agentic-engineering-patterns/',
-		note: 'Red/green verification, linear walkthroughs, and never inflicting unreviewed code on collaborators.'
-	},
-	{
-		author: 'Hamel Husain & Shreya Shankar',
-		title: 'AI Evals FAQ',
-		url: 'https://hamel.dev/blog/posts/evals-faq/',
-		note: 'Error analysis and domain-specific checks over vibe checks.'
+		note: 'Sharp composable CLI tools and deterministic outputs with receipts: a few sharp tools beat one vast one.'
 	},
 	{
 		author: 'Anthropic Research',
 		title: 'Working with AI',
 		url: 'https://www.anthropic.com/research/working-with-ai',
-		note: 'Empirical evidence on agent leverage and why high-value AI requires redesigning the workflow.'
+		note: 'Empirical evidence on agent leverage and why high-value AI requires changing the workflow.'
+	},
+	{
+		author: 'Hamel Husain & Shreya Shankar',
+		title: 'AI Evals FAQ',
+		url: 'https://hamel.dev/blog/posts/evals-faq/',
+		note: 'Humans reading raw failures and binary pass/fail checks over vibe checks.'
 	},
 	{
 		title: 'No AI Slop: A Manifesto',

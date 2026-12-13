@@ -15,7 +15,7 @@
 		{
 			id: '2011',
 			year: '2011',
-			x: 64,
+			x: 62,
 			yPct: 194,
 			humanV: 0.6,
 			totalV: 0.6,
@@ -26,13 +26,13 @@
 		{
 			id: '2024',
 			year: '2022–24',
-			x: 164,
+			x: 162,
 			yPct: 170,
 			humanV: 1.0,
 			totalV: 1.2,
 			pct: '~15%',
 			total: '~1.2×',
-			line: 'Autocomplete suggests snippets; total output still tracks human typing speed.'
+			line: 'Autocomplete suggests snippets; output still tracks human typing speed.'
 		},
 		{
 			id: '2025',
@@ -54,18 +54,18 @@
 			totalV: 5.0,
 			pct: '~80%',
 			total: '~5×',
-			line: 'Most new code AI-written; whole scientific pipelines, apps, and migrations ship in days.'
+			line: 'Most new code AI-written; total code ~5× (whole runtimes & pipelines rebuilt).'
 		},
 		{
 			id: '2027',
 			year: '2027+',
-			x: 376,
+			x: 378,
 			yPct: 32,
 			humanV: 1.2,
 			totalV: [20, 50],
 			pct: '→ 100%',
 			total: '20–50×',
-			line: 'AI share flattens at the 100% ceiling while total software and scientific output shoots 20–50× past the human baseline.'
+			line: 'AI share flattens at 100% while total output shoots 20–50× past the human baseline.'
 		}
 	];
 
@@ -79,7 +79,9 @@
 		const yHuman = logY(m.humanV);
 		const midVal = Array.isArray(m.totalV) ? Math.sqrt(m.totalV[0] * m.totalV[1]) : m.totalV;
 		const yTotal = logY(midVal);
-		const yRange = Array.isArray(m.totalV) ? ([logY(m.totalV[0]), logY(m.totalV[1])] as const) : null;
+		const yRange = Array.isArray(m.totalV)
+			? ([logY(m.totalV[0]), logY(m.totalV[1])] as const)
+			: null;
 		return { ...m, yHuman, yTotal, yRange };
 	});
 
@@ -108,12 +110,19 @@
 		.join(' ')}`;
 	const dashedTotalPath = `M ${segs[3].from} ${segs[3].c}`;
 
+	// Shaded area between Humans+AI and Humans-alone curve (matches PDF Page 2)
+	const fullTotalSpline = `M ${segs[0].from} ${segs.map((s) => s.c).join(' ')}`;
+	const reverseHumanLine = [...milestones]
+		.reverse()
+		.map((m) => `L ${m.x} ${m.yHuman.toFixed(1)}`)
+		.join(' ');
+	const areaBetweenPath = `${fullTotalSpline} ${reverseHumanLine} Z`;
+
 	const humanPts = milestones.map((m) => `${m.x} ${m.yHuman.toFixed(1)}`);
 	const solidHumanPath = `M ${humanPts.slice(0, 4).join(' L ')}`;
 	const dashedHumanPath = `M ${humanPts.slice(3).join(' L ')}`;
 
-	// Start on index 2 ("Nov 2025") or index 3 ("2026") — default to index 3 (2026)
-	let activeIdx = $state(3);
+	let activeIdx = $state(3); // Default to 2026 (~80%, ~5x) like PDF Page 2
 	const active = $derived(milestones[activeIdx]);
 
 	function nextStep() {
@@ -121,25 +130,29 @@
 	}
 </script>
 
-<div class="space-y-3">
-	<div class="grid gap-x-8 gap-y-4 md:grid-cols-2">
+<!-- Borderless khalido.dev Page 2 dual interactive charts -->
+<div class="space-y-4">
+	<div class="grid gap-x-10 gap-y-6 md:grid-cols-2">
 		<!-- Chart 1: Share of new code written by AI -->
 		<div>
-			<div class="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-xs">
-				<span class="font-medium" style="color: var(--text);">Share of new code written by AI</span>
-				<span class="mono text-[11px]" style="color: var(--muted);">illustrative, caps at 100%</span>
+			<div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+				<span class="text-sm font-semibold" style="color: var(--heading);">
+					Share of new code written by AI
+				</span>
+				<span class="text-xs" style="color: var(--dim);">illustrative, caps at 100%</span>
 			</div>
+
 			<svg
 				viewBox="0 0 410 226"
-				class="w-full rounded border"
-				style="border-color: var(--border); background: var(--bg);"
+				class="w-full overflow-visible"
 				role="img"
 				aria-label="Chart 1: Share of new code written by AI approaching 100 percent asymptotically around 2027"
 			>
+				<!-- 100% asymptote -->
 				<line
-					x1="52"
+					x1="50"
 					y1="30"
-					x2="388"
+					x2="390"
 					y2="30"
 					stroke="var(--accent)"
 					stroke-width="1"
@@ -147,52 +160,51 @@
 					opacity="0.55"
 				/>
 				<text
-					x="58"
-					y="22"
+					x="56"
+					y="21"
 					fill="var(--accent)"
-					font-size="10.5"
+					font-size="11"
 					font-weight="600"
 					font-family="var(--font-mono)"
-					opacity="0.9"
 				>
 					100% asymptote (~2027)
 				</text>
 
 				<!-- Y ticks -->
-				<text x="45" y="34" text-anchor="end" fill="var(--dim)" font-size="9.5" font-family="var(--font-mono)">100%</text>
-				<text x="45" y="116" text-anchor="end" fill="var(--dim)" font-size="9.5" font-family="var(--font-mono)">50%</text>
-				<text x="45" y="198" text-anchor="end" fill="var(--dim)" font-size="9.5" font-family="var(--font-mono)">0%</text>
+				<text x="43" y="34" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--font-mono)">100%</text>
+				<text x="43" y="116" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--font-mono)">50%</text>
+				<text x="43" y="198" text-anchor="end" fill="var(--muted)" font-size="10.5" font-family="var(--font-mono)">0%</text>
 
-				<line x1="52" y1="30" x2="52" y2="196" stroke="var(--border)" stroke-width="1.2" />
-				<line x1="52" y1="196" x2="388" y2="196" stroke="var(--border)" stroke-width="1.2" />
+				<line x1="50" y1="30" x2="50" y2="196" stroke="var(--border)" stroke-width="1" />
+				<line x1="50" y1="196" x2="390" y2="196" stroke="var(--border)" stroke-width="1" />
 
 				<!-- S-curve -->
 				<path
-					d="M 64 194 C 118 192, 140 180, 164 170 C 206 152, 224 138, 248 120 C 278 96, 294 74, 314 60"
+					d="M 62 194 C 116 192, 138 180, 162 170 C 204 152, 224 138, 248 120 C 278 96, 294 74, 314 60"
 					fill="none"
 					stroke="var(--accent)"
-					stroke-width="2.8"
+					stroke-width="3"
 					stroke-linecap="round"
 				/>
 				<path
-					d="M 314 60 C 336 44, 354 34, 376 32"
+					d="M 314 60 C 336 44, 356 34, 378 32"
 					fill="none"
 					stroke="var(--accent)"
-					stroke-width="2.6"
+					stroke-width="2.8"
 					stroke-dasharray="5 4"
 					stroke-linecap="round"
 				/>
 
 				<!-- Crosshair for active milestone -->
 				<line
-					x1="52"
+					x1="50"
 					y1={active.yPct}
 					x2={active.x}
 					y2={active.yPct}
 					stroke="var(--accent)"
 					stroke-width="1"
 					stroke-dasharray="3 3"
-					opacity="0.6"
+					opacity="0.55"
 				/>
 				<line
 					x1={active.x}
@@ -202,8 +214,21 @@
 					stroke="var(--muted)"
 					stroke-width="1"
 					stroke-dasharray="2 3"
-					opacity="0.5"
+					opacity="0.45"
 				/>
+
+				<!-- Floating value callout above active point (e.g. ~80%) -->
+				<text
+					x={active.x - (activeIdx === 4 ? 14 : 6)}
+					y={Math.max(46, active.yPct - 12)}
+					text-anchor={activeIdx === 0 ? 'start' : 'end'}
+					fill="var(--accent)"
+					font-size="13"
+					font-weight="700"
+					font-family="var(--font-mono)"
+				>
+					{active.pct}
+				</text>
 
 				{#each milestones as m, idx}
 					<g
@@ -216,21 +241,21 @@
 							if (e.key === 'Enter' || e.key === ' ') activeIdx = idx;
 						}}
 					>
-						<circle cx={m.x} cy={m.yPct} r="11" fill="transparent" />
+						<circle cx={m.x} cy={m.yPct} r="12" fill="transparent" />
 						<circle
 							cx={m.x}
 							cy={m.yPct}
-							r={idx === activeIdx ? 5 : 3.2}
-							fill={idx === activeIdx ? 'var(--accent)' : 'var(--surface)'}
-							stroke="var(--accent)"
-							stroke-width="2"
+							r={idx === activeIdx ? 5.5 : 3.4}
+							fill={idx === activeIdx ? 'var(--accent)' : 'var(--accent)'}
+							stroke={idx === activeIdx ? 'var(--deck-bg)' : 'none'}
+							stroke-width={idx === activeIdx ? 1.5 : 0}
 						/>
 						<text
 							x={m.x}
-							y="213"
+							y="214"
 							text-anchor="middle"
-							fill={idx === activeIdx ? 'var(--text)' : 'var(--dim)'}
-							font-size="9"
+							fill={idx === activeIdx ? 'var(--heading)' : 'var(--muted)'}
+							font-size="10.5"
 							font-weight={idx === activeIdx ? '700' : '400'}
 							font-family="var(--font-mono)"
 						>
@@ -241,43 +266,39 @@
 			</svg>
 		</div>
 
-		<!-- Chart 2: Total software & scientific output produced (vs. 2024) -->
+		<!-- Chart 2: Total code produced (vs. 2024) -->
 		<div>
-			<div class="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-xs">
-				<span class="font-medium" style="color: var(--text);">Total output produced (vs. 2024)</span>
-				<span class="mono text-[11px]" style="color: var(--muted);">illustrative, human trend vs. AI</span>
+			<div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+				<span class="text-sm font-semibold" style="color: var(--heading);">
+					Total code produced (vs. 2024)
+				</span>
+				<span class="text-xs" style="color: var(--dim);">illustrative, human trend vs. AI</span>
 			</div>
+
 			<svg
 				viewBox="0 0 410 226"
-				class="w-full rounded border"
-				style="border-color: var(--border); background: var(--bg);"
+				class="w-full overflow-visible"
 				role="img"
-				aria-label="Chart 2: Total software produced comparing a flat human-only baseline against exponential AI-amplified volume rising toward 20 to 50x"
+				aria-label="Chart 2: Total code produced comparing humans alone against humans plus AI rising toward 20 to 50x"
 			>
+				<!-- Subtle shaded area between Humans+AI and Humans alone -->
+				<path d={areaBetweenPath} fill="var(--accent)" opacity="0.1" />
+
 				{#each Y_TICKS as tk}
-					<line
-						x1="52"
-						y1={tk.y}
-						x2="388"
-						y2={tk.y}
-						stroke="var(--border)"
-						stroke-width="0.7"
-						stroke-dasharray="2 4"
-					/>
 					<text
-						x="45"
+						x="43"
 						y={tk.y + 3.5}
 						text-anchor="end"
-						fill="var(--dim)"
-						font-size="9.5"
+						fill="var(--muted)"
+						font-size="10.5"
 						font-family="var(--font-mono)"
 					>
 						{tk.label}
 					</text>
 				{/each}
 
-				<line x1="52" y1="26" x2="52" y2="196" stroke="var(--border)" stroke-width="1.2" />
-				<line x1="52" y1="196" x2="388" y2="196" stroke="var(--border)" stroke-width="1.2" />
+				<line x1="50" y1="26" x2="50" y2="196" stroke="var(--border)" stroke-width="1" />
+				<line x1="50" y1="196" x2="390" y2="196" stroke="var(--border)" stroke-width="1" />
 
 				<!-- Humans alone (~1x) -->
 				<path d={solidHumanPath} fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" />
@@ -290,19 +311,33 @@
 					stroke-linecap="round"
 				/>
 				<text
-					x="380"
-					y="182"
+					x="382"
+					y="184"
 					text-anchor="end"
 					fill="var(--muted)"
-					font-size="10"
+					font-size="11"
 					font-weight="600"
 					font-family="var(--font-mono)"
 				>
 					Humans alone (~1×)
 				</text>
 
+				<!-- 2027+ range bar -->
+				{#if milestones[4].yRange}
+					<line
+						x1={milestones[4].x}
+						y1={milestones[4].yRange[0]}
+						x2={milestones[4].x}
+						y2={milestones[4].yRange[1]}
+						stroke="var(--accent)"
+						stroke-width="2.5"
+						stroke-linecap="round"
+						opacity="0.5"
+					/>
+				{/if}
+
 				<!-- Humans + AI (20-50x) -->
-				<path d={solidTotalPath} fill="none" stroke="var(--accent)" stroke-width="2.8" stroke-linecap="round" />
+				<path d={solidTotalPath} fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" />
 				<path
 					d={dashedTotalPath}
 					fill="none"
@@ -312,11 +347,11 @@
 					stroke-linecap="round"
 				/>
 				<text
-					x="372"
-					y="22"
+					x="374"
+					y="21"
 					text-anchor="end"
 					fill="var(--accent)"
-					font-size="10.5"
+					font-size="11.5"
 					font-weight="700"
 					font-family="var(--font-mono)"
 				>
@@ -325,14 +360,14 @@
 
 				<!-- Crosshair -->
 				<line
-					x1="52"
+					x1="50"
 					y1={active.yTotal}
 					x2={active.x}
 					y2={active.yTotal}
 					stroke="var(--accent)"
 					stroke-width="1"
 					stroke-dasharray="3 3"
-					opacity="0.6"
+					opacity="0.55"
 				/>
 				<line
 					x1={active.x}
@@ -342,8 +377,21 @@
 					stroke="var(--muted)"
 					stroke-width="1"
 					stroke-dasharray="2 3"
-					opacity="0.5"
+					opacity="0.45"
 				/>
+
+				<!-- Floating value callout above active point (e.g. ~5x) -->
+				<text
+					x={active.x - (activeIdx === 4 ? 14 : 6)}
+					y={Math.max(44, active.yTotal - 12)}
+					text-anchor={activeIdx === 0 ? 'start' : 'end'}
+					fill="var(--accent)"
+					font-size="13"
+					font-weight="700"
+					font-family="var(--font-mono)"
+				>
+					{active.total}
+				</text>
 
 				{#each milestones as m, idx}
 					<g
@@ -356,21 +404,21 @@
 							if (e.key === 'Enter' || e.key === ' ') activeIdx = idx;
 						}}
 					>
-						<circle cx={m.x} cy={m.yTotal} r="11" fill="transparent" />
+						<circle cx={m.x} cy={m.yTotal} r="12" fill="transparent" />
 						<circle
 							cx={m.x}
 							cy={m.yTotal}
-							r={idx === activeIdx ? 5 : 3.2}
-							fill={idx === activeIdx ? 'var(--accent)' : 'var(--surface)'}
-							stroke="var(--accent)"
-							stroke-width="2"
+							r={idx === activeIdx ? 5.5 : 3.4}
+							fill="var(--accent)"
+							stroke={idx === activeIdx ? 'var(--deck-bg)' : 'none'}
+							stroke-width={idx === activeIdx ? 1.5 : 0}
 						/>
 						<text
 							x={m.x}
-							y="213"
+							y="214"
 							text-anchor="middle"
-							fill={idx === activeIdx ? 'var(--text)' : 'var(--dim)'}
-							font-size="9"
+							fill={idx === activeIdx ? 'var(--heading)' : 'var(--muted)'}
+							font-size="10.5"
 							font-weight={idx === activeIdx ? '700' : '400'}
 							font-family="var(--font-mono)"
 						>
@@ -382,21 +430,21 @@
 		</div>
 	</div>
 
-	<!-- Milestone readout bar -->
+	<!-- Milestone readout bar (matches Screenshot 1) -->
 	<div
-		class="flex flex-wrap items-baseline justify-between gap-3 border-t pt-2.5 text-xs"
+		class="flex flex-wrap items-baseline justify-between gap-3 border-t pt-3.5 text-xs sm:text-[13px]"
 		style="border-color: var(--border);"
 	>
-		<div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-			<span class="mono font-bold" style="color: var(--text);">{active.year}</span>
-			<span class="mono font-semibold" style="color: var(--accent);">AI {active.pct}</span>
-			<span class="mono font-semibold" style="color: var(--accent);">Total {active.total}</span>
-			<span style="color: var(--muted);"> — {active.line}</span>
+		<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+			<span class="font-bold" style="color: var(--heading);">{active.year}</span>
+			<span class="font-semibold" style="color: var(--accent);">AI {active.pct}</span>
+			<span class="font-semibold" style="color: var(--accent);">Total {active.total}</span>
+			<span style="color: var(--muted);">{active.line}</span>
 		</div>
 		<button
 			type="button"
 			onclick={nextStep}
-			class="mono cursor-pointer text-xs font-semibold underline underline-offset-4"
+			class="cursor-pointer font-semibold underline underline-offset-4"
 			style="color: var(--accent);"
 		>
 			Next ({activeIdx + 1}/{milestones.length}) →
