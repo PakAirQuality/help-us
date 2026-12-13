@@ -27,7 +27,7 @@ html.dark {
 	--surface-2: #2b313d;
 	--border: rgba(214, 220, 230, 0.18);
 	--border-strong: rgba(214, 220, 230, 0.32);
-	--text: #d6dce6;
+	--text: #e6ebf2;
 	--muted: #98a3b5;
 	--dim: #7b8698;
 	--accent: #61afef;
@@ -73,8 +73,30 @@ a {
 .ascii-callout {
 	border: 1px solid var(--border);
 	background: var(--surface);
-	border-radius: 0.5rem;
-	padding: 0.9rem 1rem;
+	border-radius: 0.65rem;
+	padding: 1rem 1.15rem;
+}
+
+/* khalido.dev retro terminal window card */
+.deck-win {
+	border: 1.5px solid var(--border-strong);
+	background: var(--bg);
+	box-shadow: 3px 3px 0 var(--border-strong);
+	font-family: var(--font-mono);
+	border-radius: 0.35rem;
+	overflow: hidden;
+}
+
+.deck-win-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.3rem 0.65rem;
+	font-size: 0.72rem;
+	background: var(--surface-2);
+	border-bottom: 1px solid var(--border);
+	color: var(--muted);
 }
 
 .terminal-input {

@@ -13,7 +13,7 @@ Most hiring portals hide behind vendor forms and keyword filters. Our codebase, 
 
 ## Stack
 
-- **Frontend:** Svelte 5 (runes) + SvelteKit + Tailwind CSS v4 (`khalido.dev` One Dark `#1b1f27` / Warm Paper `#fafaf7` tokens), live Hawanama API atmospheric ASCII simulation, keyboard-navigable 4-slide deck (`←/→`, `G`, `N`, `T`, `F`).
+- **Frontend:** Svelte 5 (runes) + SvelteKit + Tailwind CSS v4 (`khalido.dev` One Dark `#1b1f27` / Warm Paper `#fafaf7` tokens), interactive Atmospheric Boundary Layer & Temperature Inversion particle-compression visualizer (`InversionSim.svelte`), `2011 → 2026` exponential AI shift SVG charts (`ExponentialCharts.svelte`), and keyboard-navigable 7-slide deck (`←/→`, `G`, `N`, `T`, `F`).
 - **Storage:** Node.js built-in `node:sqlite` (`DatabaseSync`, WAL mode — zero native C++ addon compilation) + local `DATA_DIR` (`./data/help-us.db` and `./data/uploads/`).
 - **Evaluators:** `@google/genai` Interactions API (`gemini-4-hydrogen`, structured JSON `response_format`, prompt-injection isolated). Falls back to deterministic URL/specificity checks when `GEMINI_API_KEY` is unset so local development works out of the box.
 

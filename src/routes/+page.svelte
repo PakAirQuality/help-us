@@ -55,7 +55,7 @@
 	});
 
 	const activeCity = $derived(data.hawanama.cities[selectedCityIdx] ?? data.hawanama.cities[0]);
-	const headerPm25 = $derived(skyCleared ? 5.0 : (activeCity?.meanPm25 ?? null));
+	const headerPm25 = $derived(skyCleared ? 11.4 : (activeCity?.meanPm25 ?? null));
 	const headerAqi = $derived(skyCleared ? 12 : (activeCity?.aqi ?? null));
 	const headerBand = $derived(bandForPm25(headerPm25));
 
@@ -84,7 +84,7 @@
 		applyTheme(!isDark);
 	}
 
-	// Easter Egg #1: Clicking the live AQI pill or ASCII haze clears the sky + launches clean-air confetti
+	// Easter Egg #1: Clicking the live AQI badge or selecting regime 04 (clean-air target) launches confetti
 	function triggerClearSky() {
 		if (skyCleared) {
 			skyCleared = false;
@@ -93,7 +93,7 @@
 		}
 		skyCleared = true;
 		confettiBurst += 1;
-		skyToast = 'AQI 12 unlocked — clean air over Pakistan. Now help us make it real.';
+		skyToast = 'AQI 12 unlocked — clean air even under a winter boundary layer. Help us build toward it.';
 		fetch('/api/sky', { method: 'POST' }).catch(() => {});
 		setTimeout(() => {
 			if (skyToast) skyToast = null;
@@ -123,7 +123,6 @@
 	}
 
 	onMount(() => {
-		// Restore theme & saved draft
 		try {
 			const savedTheme = localStorage.getItem('paqi_help_theme');
 			if (savedTheme === 'light') applyTheme(false);
@@ -305,7 +304,7 @@
 	<title>help-us | Pakistan Air Quality Initiative (PAQI) · Hawanama</title>
 	<meta
 		name="description"
-		content="Open data, geospatial AI, multispectral satellite remote sensing, atmospheric modelling, and visual science storytelling for cleaner air in Pakistan."
+		content="Open data, geospatial AI, multispectral satellite remote sensing, atmospheric boundary-layer modelling, and visual science storytelling for cleaner air in Pakistan."
 	/>
 </svelte:head>
 
@@ -314,7 +313,7 @@
 <div class="flex min-h-screen flex-col">
 	<!-- Top terminal bar -->
 	<header class="border-b px-4 py-3.5" style="border-color: var(--border);">
-		<nav class="mx-auto flex max-w-[720px] flex-wrap items-center justify-between gap-3 text-sm">
+		<nav class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 text-sm">
 			<div class="flex flex-wrap items-center gap-2.5">
 				<a href="/" class="mono text-sm font-semibold tracking-tight hover:opacity-80">
 					pakairquality<span style="color: var(--muted);">/</span><span style="color: var(--accent);">help-us</span>
@@ -323,7 +322,7 @@
 				<button
 					type="button"
 					onclick={triggerClearSky}
-					title="Live PM2.5 reading from Hawanama — click to clear the sky"
+					title="Live PM2.5 reading from Hawanama — click to test clean-air target"
 					class="mono flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors hover:opacity-90"
 					style="border-color: var(--border); background: var(--surface);"
 				>
@@ -389,7 +388,7 @@
 	</header>
 
 	{#if skyToast}
-		<div class="mx-auto mt-3 w-full max-w-[720px] px-4">
+		<div class="mx-auto mt-3 w-full max-w-3xl px-4">
 			<div
 				class="mono flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
 				style="border-color: var(--success); background: var(--surface); color: var(--success);"
@@ -406,21 +405,23 @@
 		</div>
 	{/if}
 
-	<main class="mx-auto w-full max-w-[720px] flex-1 px-4 py-8">
+	<main class="mx-auto w-full max-w-3xl flex-1 px-4 py-7">
 		<!-- Quiet editorial lead -->
-		<section class="space-y-3">
+		<section class="space-y-2.5">
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">
 				Evidence, models, and stories for cleaner air in Pakistan.
 			</h1>
 			<p class="text-[15px] leading-relaxed" style="color: var(--muted);">
-				Since 2016, the <a href="https://pakairquality.com" target="_blank" rel="noopener" class="underline">Pakistan Air Quality Initiative (PAQI)</a>
-				has measured, modelled, and published open data on the air Pakistan breathes. We are looking
-				for AI-native engineers, geospatial ML researchers, and visual science storytellers who care
-				about craft, verification, and work that resonates across an entire country.
+				Since 2016, the
+				<a href="https://pakairquality.com" target="_blank" rel="noopener" class="underline" style="color: var(--text);">Pakistan Air Quality Initiative (PAQI)</a>
+				has measured, modelled, and published open data on the air Pakistan breathes. Writing code
+				got fast—so the bottleneck moved to curiosity, physical rigour, and real ownership: tracing
+				a number on a map all the way back to a satellite pass or raw packet, fixing it, and telling
+				the story clearly enough that a country acts.
 			</p>
 		</section>
 
-		<!-- 4-slide khalido.dev-style deck (pure PAQI, Abid, Hawanama & aspiration) -->
+		<!-- Wide 7-slide khalido.dev-style interactive deck -->
 		<SlideDeck
 			hawanama={data.hawanama}
 			bind:selectedCityIdx
@@ -431,25 +432,25 @@
 			}}
 		/>
 
-		<!-- Frontier section: Geospatial AI, satellite remote sensing, atmospheric modelling & visual storytelling -->
+		<!-- Frontier section -->
 		<section class="mt-10 space-y-4">
 			<h2 class="mono text-base font-semibold" style="color: var(--accent);">
 				## what we are building next
 			</h2>
 			<p class="text-sm leading-relaxed" style="color: var(--muted);">
-				Our ground-monitoring ingestion is already running. In a country and regional airshed where
-				most districts sit far from any physical reference monitor, the real frontier is
-				<strong style="color: var(--text);">observing and modelling the ground from orbit, atmospheric physics, and clear visual narrative</strong>:
+				Our ground-monitoring ingestion is already operational. Across 240 million people where most
+				districts sit far from a reference monitor, the next leap comes from
+				<strong style="color: var(--text);">remote sensing, atmospheric boundary-layer physics, sharp composable agent tools, and visual storytelling</strong>:
 			</p>
 
-			<div class="space-y-2.5 text-sm">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 				<div class="ascii-callout">
 					<div class="mono text-xs font-semibold" style="color: var(--accent);">
 						→ multispectral &amp; super-resolved satellite vision
 					</div>
-					<p class="mt-1 text-xs leading-relaxed" style="color: var(--muted);">
-						Detecting and attributing brick kilns, industrial boilers, port plumes, crop-residue fires,
-						and informal burning across Pakistan using Sentinel-2, Sentinel-5P TROPOMI
+					<p class="mt-1.5 text-xs leading-relaxed" style="color: var(--muted);">
+						Mapping brick kilns, industrial boilers, port plumes, crop-residue fires, and informal
+						burning across Pakistan from Sentinel-2, Sentinel-5P TROPOMI
 						(<code>NO₂</code>, <code>SO₂</code>, <code>CO</code>, <code>CH₄</code>), Landsat thermal,
 						and VIIRS imagery.
 					</p>
@@ -457,24 +458,25 @@
 
 				<div class="ascii-callout">
 					<div class="mono text-xs font-semibold" style="color: var(--accent);">
-						→ near-real-time atmospheric &amp; dispersion modelling
+						→ atmospheric &amp; boundary-layer modelling
 					</div>
-					<p class="mt-1 text-xs leading-relaxed" style="color: var(--muted);">
-						Running fast physics-informed and neural atmospheric transport, dispersion, and
-						boundary-layer inversion models over the Indo-Gangetic Plain—turning source attribution
-						from a multi-year offline study into an operational system.
+					<p class="mt-1.5 text-xs leading-relaxed" style="color: var(--muted);">
+						Running near-real-time physics-informed and neural transport, dispersion, and winter
+						inversion models over the Indo-Gangetic Plain—turning source attribution into a live
+						operational loop.
 					</p>
 				</div>
 
 				<div class="ascii-callout">
 					<div class="mono text-xs font-semibold" style="color: var(--accent);">
-						→ spatiotemporal ML &amp; receipt-backed scientific agents
+						→ spatiotemporal ML &amp; agents with receipts
 					</div>
-					<p class="mt-1 text-xs leading-relaxed" style="color: var(--muted);">
-						Fusing satellite retrievals, reanalysis meteorology (ERA5 / ECMWF IFS / CAMS), and
-						geospatial foundation embeddings into sharper <code>1 km</code>→street-scale exposure maps
-						and 72-hour forecasts, paired with auditable interfaces like
-						<a href="https://emissions.hawanama.org" target="_blank" rel="noopener" class="underline">PakEmis</a>.
+					<p class="mt-1.5 text-xs leading-relaxed" style="color: var(--muted);">
+						Fusing satellite retrievals and ERA5 / ECMWF reanalysis into sharper <code>1 km</code>→street
+						forecasts, built with small composable CLI tools
+						(<a href="https://kotools.khalido.dev/" target="_blank" rel="noopener" class="underline">kotools</a>-style)
+						and replayable SHA-256 receipts
+						(<a href="https://emissions.hawanama.org" target="_blank" rel="noopener" class="underline">PakEmis</a>).
 					</p>
 				</div>
 
@@ -482,35 +484,35 @@
 					<div class="mono text-xs font-semibold" style="color: var(--accent);">
 						→ visual journalism, animation &amp; connecting the dots
 					</div>
-					<p class="mt-1 text-xs leading-relaxed" style="color: var(--muted);">
-						Data alone rarely changes policy unless people can feel and understand it. We also look
-						for AI-native designers, interactive cartographers, animators, and science-communication
-						writers who turn atmospheric data into unmistakable visual stories.
+					<p class="mt-1.5 text-xs leading-relaxed" style="color: var(--muted);">
+						Evidence only moves policy when people can see and feel it. We equally welcome AI-native
+						graphic designers, animators, interactive cartographers, and science-communication
+						writers.
 					</p>
 				</div>
 			</div>
 		</section>
 
-		<!-- How we work & What you get -->
+		<!-- Workflow & What You Get -->
 		<section class="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2">
 			<div class="space-y-3">
 				<h2 class="mono text-base font-semibold" style="color: var(--accent);">
-					## how we work
+					## changing the workflow
 				</h2>
 				<ul class="space-y-2.5 text-xs leading-relaxed" style="color: var(--muted);">
 					<li>
-						<strong style="color: var(--text);">Every number carries a receipt.</strong> Missing days
-						stay empty—never clamped or zero-filled. On PakEmis, the frontend computes nothing and
-						every figure replays against a SHA-256 receipt.
+						<strong style="color: var(--text);">High-value AI rewrites the process.</strong> A few
+						sharp, pipeable tools and deterministic checks beat monolithic wrappers and ad-hoc chat.
 					</li>
 					<li>
-						<strong style="color: var(--text);">High-agency agentic workflows.</strong> Writing boilerplate
-						got cheap; taste, domain curiosity, and end-to-end verification became the bottleneck.
+						<strong style="color: var(--text);">Trace every number to its source.</strong> Missing
+						days stay empty—never clamped or zero-filled. Plain physics, SQL, or Python is always
+						allowed to beat an LLM.
 					</li>
 					<li>
 						<strong style="color: var(--text);">Zero unverified AI slop.</strong> When doctors,
-						journalists, researchers, and courts cite your output, plausible-looking code or prose
-						you cannot explain is net-negative.
+						journalists, researchers, and courts cite your output, plausible-looking work you cannot
+						explain is net-negative.
 					</li>
 				</ul>
 			</div>
@@ -522,28 +524,28 @@
 				<ul class="space-y-2.5 text-xs leading-relaxed" style="color: var(--muted);">
 					<li>
 						<strong style="color: var(--text);">National—and regional—resonance.</strong> Work on a
-						defining public-health and climate challenge whose outputs reach across Pakistan and the
+						defining public-health and climate problem whose outputs reach across Pakistan and the
 						South Asian airshed.
 					</li>
 					<li>
-						<strong style="color: var(--text);">Frontier models &amp; compute.</strong> Unfiltered
-						access to frontier reasoning, coding, and visual models (Claude Code, Codex, Gemini,
-						Google Antigravity) plus Earth Engine and cloud GPU runs.
+						<strong style="color: var(--text);">Frontier models &amp; compute, unfiltered.</strong>
+						Direct access to frontier coding, reasoning, and visual models (Claude Code, Codex,
+						Gemini, Google Antigravity) plus Earth Engine and cloud GPU runs.
 					</li>
 					<li>
-						<strong style="color: var(--text);">Direct ownership &amp; open science.</strong> Ship
-						live public systems, publish open datasets under CC BY 4.0 / MIT, and co-author
-						peer-reviewed research.
+						<strong style="color: var(--text);">Real ownership &amp; open science.</strong> Ship live
+						public systems, release open datasets under CC BY 4.0 / MIT, and co-author peer-reviewed
+						research—with zero corporate turf politics.
 					</li>
 				</ul>
 			</div>
 		</section>
 
-		<!-- Progressive 3-Step Funnel (or Step 3 Magic-Link Ticket View) -->
+		<!-- Progressive 3-Step Funnel -->
 		<section id="apply" class="mt-12 space-y-5 border-t pt-8" style="border-color: var(--border);">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
 				<h2 class="mono text-base font-semibold" style="color: var(--accent);">
-					## help us
+					## help us — talk is cheap, build something useful
 				</h2>
 				<a
 					href="https://github.com/PakAirQuality/help-us"
@@ -566,7 +568,6 @@
 						start from <a href="/" class="underline">Step 1</a>.
 					</div>
 				{:else}
-					<!-- Unlocked Step 3 Magic-Link View -->
 					<div class="space-y-5">
 						<div class="ascii-callout space-y-2 text-xs">
 							<div class="mono flex items-center justify-between">
@@ -683,7 +684,7 @@
 				{/if}
 			{:else}
 				<p class="text-sm leading-relaxed" style="color: var(--muted);">
-					No cover letter or CV first. Show us what you read, pick one real problem on our stack,
+					No cover letter or CV upfront. Show us what you read, pick one real problem on our stack,
 					and if there is a fit we will email you a personal follow-up question and the final CV
 					link.
 				</p>
@@ -700,9 +701,9 @@
 					</div>
 
 					<p class="text-xs leading-relaxed" style="color: var(--muted);">
-						Share 3 specific papers, essays, repositories, maps, or visual stories our team should
-						read—on geospatial/satellite ML, atmospheric science, agentic engineering &amp; evals,
-						data journalism, or Pakistan—plus one plain sentence each on why.
+						Share 3 specific papers, essays, repositories, tools, or visual stories our team should
+						read—on geospatial/satellite ML, atmospheric physics, agentic engineering &amp; evals,
+						visual data journalism, or Pakistan—plus one plain sentence each on why.
 					</p>
 
 					<form onsubmit={submitStep1} class="space-y-3">
@@ -774,7 +775,7 @@
 					<div class="ascii-callout space-y-4">
 						<div class="flex flex-wrap items-center justify-between gap-2">
 							<div class="mono text-xs font-semibold" style="color: var(--accent);">
-								[02 / 03] one concrete problem + how you would ship it
+								[02 / 03] one concrete problem + how you would ship &amp; verify it
 							</div>
 							{#if step2Done}
 								<span class="mono text-xs" style="color: var(--success);">✓ queued for human review</span>
@@ -795,7 +796,7 @@
 								<a href="https://emissions.hawanama.org" target="_blank" rel="noopener" class="underline">emissions.hawanama.org</a>,
 								<a href="https://reports.hawanama.org" target="_blank" rel="noopener" class="underline">reports.hawanama.org</a>, or
 								<a href="https://pakairquality.com" target="_blank" rel="noopener" class="underline">pakairquality.com</a>.
-								Propose one specific capability, model, or visual story we should build or sharpen next.
+								Propose one specific capability, atmospheric/satellite model, tool, or visual story we should build next.
 							</p>
 
 							<form onsubmit={submitStep2} class="space-y-3.5">
@@ -813,10 +814,10 @@
 											Geospatial AI, satellite &amp; multispectral ML
 										</option>
 										<option value="atmospheric-modelling">
-											Near-real-time atmospheric &amp; dispersion modelling
+											Near-real-time atmospheric, boundary-layer &amp; dispersion modelling
 										</option>
 										<option value="agentic-systems">
-											Agentic scientific pipelines, data systems &amp; evals
+											Agentic scientific pipelines, composable tools &amp; evals
 										</option>
 										<option value="visual-storytelling">
 											Visual storytelling, animation, cartography &amp; science communication
@@ -855,7 +856,7 @@
 										oninput={persistDraft}
 										rows="5"
 										required
-										placeholder="Data/imagery/models/tools you would use, how agents speed up the build, and how you would verify the output is actually right."
+										placeholder="Imagery/reanalysis/tools you would use, how changing the workflow with agents speeds it up, and how you would verify the numbers or narrative."
 										class="terminal-input text-xs"
 									></textarea>
 								</div>
@@ -907,7 +908,7 @@
 
 								<div>
 									<label for="repo-ref" class="mono mb-1 block text-[11px]" style="color: var(--dim);">
-										optional: link to an issue, PR, dataset, or prototype you built while exploring @PakAirQuality
+										optional: link to a prototype, notebook, visual sketch, or issue/PR on @PakAirQuality
 									</label>
 									<input
 										id="repo-ref"
@@ -952,7 +953,7 @@
 		<!-- Verified References & Reading List -->
 		<section class="mt-12 space-y-5 border-t pt-8" style="border-color: var(--border);">
 			<h2 class="mono text-base font-semibold" style="color: var(--accent);">
-				## references &amp; how we think
+				## references &amp; reading
 			</h2>
 
 			<div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -980,7 +981,7 @@
 
 				<div class="space-y-2">
 					<h3 class="mono text-xs uppercase" style="color: var(--muted);">
-						agentic craft, verification &amp; taste
+						workflow shift, ownership &amp; craft
 					</h3>
 					<ul class="space-y-2 text-xs leading-relaxed">
 						{#each CRAFT_READING_LIST as item}
@@ -1008,7 +1009,7 @@
 
 	<footer class="border-t px-4 py-4" style="border-color: var(--border);">
 		<div
-			class="mono mx-auto flex max-w-[720px] flex-wrap items-center justify-between gap-2 text-xs"
+			class="mono mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 text-xs"
 			style="color: var(--dim);"
 		>
 			<span>Pakistan Air Quality Initiative (PAQI) · data CC BY 4.0 · code MIT</span>

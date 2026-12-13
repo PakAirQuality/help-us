@@ -39,7 +39,7 @@ export const PAQI_PLATFORMS: ReadingLink[] = [
 	{
 		title: "Unveiling Pakistan's Air Pollution",
 		url: 'https://doi.org/10.5281/zenodo.17629179',
-		note: 'Twenty-chapter national landscape report covering sources, health burden, and governance'
+		note: 'Twenty-chapter national landscape report covering atmospheric inversions, sources, health burden, and governance'
 	}
 ];
 
@@ -48,31 +48,37 @@ export const CRAFT_READING_LIST: ReadingLink[] = [
 		author: 'Khalid Omar',
 		title: 'You can build this yourself',
 		url: 'https://khalido.dev/blog/you-can-build-this-yourself',
-		note: 'Small teams shipping real tools with agents, curiosity, and zero vendor bloat'
+		note: 'Small teams changing the workflow with agents, real ownership, and zero vendor bloat'
+	},
+	{
+		author: 'Khalid Omar',
+		title: 'kotools (ko CLI)',
+		url: 'https://kotools.khalido.dev/',
+		note: 'Composable CLI tools & agents with receipts — “a few sharp tools beat one vast one”'
+	},
+	{
+		author: 'Anthropic Research',
+		title: 'Working with AI (Nov 2026)',
+		url: 'https://www.anthropic.com/research/working-with-ai',
+		note: '6:1 agent-to-human hours inside Anthropic, 58 enterprise interviews, and why high-value AI requires changing the workflow'
 	},
 	{
 		author: 'Simon Willison',
 		title: 'NICAR 2026: Coding Agents for Data Analysis',
 		url: 'https://simonw.github.io/nicar-2026-coding-agents/',
-		note: 'Hands-on data journalism and empirical investigation with coding agents'
-	},
-	{
-		author: 'Simon Willison',
-		title: 'Agentic Engineering Patterns',
-		url: 'https://simonwillison.net/guides/agentic-engineering-patterns/',
-		note: 'Disciplined agentic engineering vs. unverified vibe coding'
+		note: 'Empirical data investigation with coding agents (plus Agentic Engineering Patterns: simonwillison.net/guides/agentic-engineering-patterns/)'
 	},
 	{
 		author: 'Hamel Husain & Shreya Shankar',
 		title: 'AI Evals FAQ',
 		url: 'https://hamel.dev/blog/posts/evals-faq/',
-		note: 'Error analysis and domain-specific verification loops over generic vibe checks'
+		note: 'Tracing numbers back to the source and writing domain-specific checks over vibe checks'
 	},
 	{
 		author: 'Ethan Mollick',
 		title: 'The Dot and the Swarm',
 		url: 'https://www.oneusefulthing.org/p/the-dot-and-the-swarm',
-		note: 'Coordinating human taste with parallel agent swarms'
+		note: 'Small high-agency teams doing the work of dozens with parallel agent swarms'
 	},
 	{
 		author: 'Armin Ronacher',
@@ -84,11 +90,11 @@ export const CRAFT_READING_LIST: ReadingLink[] = [
 		author: 'Andrej Karpathy',
 		title: 'autoresearch & LLM Wiki',
 		url: 'https://github.com/karpathy/autoresearch',
-		note: 'Autonomous ML experimentation loops (see also gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)'
+		note: 'Autonomous ML experimentation loops and persistent research wikis'
 	},
 	{
 		title: 'No AI Slop: A Manifesto',
 		url: 'https://www.slopmanifesto.com/',
-		note: 'Craft, specificity, and respect for the reader'
+		note: 'Craft, verification, and respect for the reader'
 	}
 ];
