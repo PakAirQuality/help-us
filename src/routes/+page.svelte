@@ -319,8 +319,12 @@
 	<header class="border-b px-4 py-4" style="border-color: var(--border);">
 		<nav class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 text-sm">
 			<div class="flex flex-wrap items-center gap-3">
-				<a href="/" class="text-base transition-colors hover:text-[var(--accent)]">
-					pakairquality<span style="color: var(--dim);">/</span>help-us
+				<a
+					href="/"
+					class="text-base font-medium transition-colors hover:opacity-80"
+					style="color: var(--text);"
+				>
+					pakairquality<span style="color: var(--dim);">/</span><span style="color: var(--accent);">help-us</span>
 				</a>
 
 				<button
