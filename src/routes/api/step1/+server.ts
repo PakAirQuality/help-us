@@ -1,0 +1,135 @@
+import { json } from '@sveltejs/kit';
+import { signToken, verifyToken } from '$lib/server/crypto';
+import { createStep1Candidate, type SubmittedLink } from '$lib/server/db';
+import { evaluateStep1Links } from '$lib/server/eval';
+import { checkRateLimit } from '$lib/server/ratelimit';
+import { verifyAndInspectUrl } from '$lib/server/urlcheck';
+import type { RequestHandler } from './$types';
+
+interface RawLinkInput {
+	url?: unknown;
+	why?: unknown;
+}
+
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+	let ip = 'local';
+	try {
+		ip = getClientAddress();
+	} catch {
+		// Ignore when client address is unavailable in tests
+	}
+
+	const rl = checkRateLimit(`step1:${ip}`, 8, 15 * 60 * 1000);
+	if (!rl.allowed) {
+		return json(
+			{
+				error: `Too many taste-check attempts. Wait ${rl.retryAfterSec}s before trying again.`
+			},
+			{ status: 429 }
+		);
+	}
+
+	let body: { links?: RawLinkInput[]; openedNotes?: boolean };
+	try {
+		body = await request.json();
+	} catch {
+		return json({ error: 'Invalid JSON payload.' }, { status: 400 });
+	}
+
+	const rawLinks = Array.isArray(body.links) ? body.links : [];
+	if (rawLinks.length !== 3) {
+		return json({ error: 'Submit exactly 3 links.' }, { status: 400 });
+	}
+
+	const cleaned: Array<{ url: string; why: string }> = [];
+	for (let i = 0; i < 3; i++) {
+		const rawUrl = rawLinks[i]?.url;
+		const rawWhy = rawLinks[i]?.why;
+		const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+		const why = typeof rawWhy === 'string' ? rawWhy.trim() : '';
+		if (!url || !why) {
+			return json(
+				{ error: `Link #${i + 1} needs both a URL and a one-sentence explanation.` },
+				{ status: 400 }
+			);
+		}
+		if (url.length > 500) {
+			return json({ error: `Link #${i + 1} URL is too long.` }, { status: 400 });
+		}
+		if (why.length > 220) {
+			return json(
+				{ error: `Keep explanation #${i + 1} under 200 characters (${why.length} entered).` },
+				{ status: 400 }
+			);
+		}
+		cleaned.push({ url, why });
+	}
+
+	// Ensure all 3 URLs are distinct
+	const normalizedInputSet = new Set(
+		cleaned.map((c) => c.url.toLowerCase().replace(/\/+$/, ''))
+	);
+	if (normalizedInputSet.size < 3) {
+		return json({ error: 'All 3 links must be distinct URLs.' }, { status: 400 });
+	}
+
+	const checked = await Promise.all(cleaned.map((c) => verifyAndInspectUrl(c.url)));
+	const submittedLinks: SubmittedLink[] = checked.map((chk, i) => ({
+		...chk,
+		why: cleaned[i].why
+	}));
+
+	const evaluation = await evaluateStep1Links(submittedLinks);
+
+	if (!evaluation.pass) {
+		// Never leak numeric score or internal_notes to client
+		return json({
+			pass: false,
+			feedback_for_candidate: evaluation.feedback_for_candidate,
+			linkStatuses: submittedLinks.map((l) => ({
+				url: l.url,
+				reachable: l.reachable,
+				title: l.title,
+				error: l.error
+			}))
+		});
+	}
+
+	const inspectedDevtools = Boolean(verifyToken(cookies.get('hw_inspect'), 'inspect'));
+	const clearedSky = Boolean(verifyToken(cookies.get('hw_sky'), 'sky'));
+
+	const candidateId = createStep1Candidate({
+		links: submittedLinks,
+		score: evaluation.score,
+		feedback: evaluation.feedback_for_candidate,
+		internalNotes: evaluation.internal_notes,
+		inspectedDevtools,
+		clearedSky,
+		openedNotes: Boolean(body.openedNotes)
+	});
+
+	const sessionToken = signToken({
+		kind: 'step1',
+		sub: candidateId,
+		exp: Date.now() + 7 * 24 * 60 * 60 * 1000
+	});
+
+	cookies.set('hw_step1', sessionToken, {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		maxAge: 7 * 24 * 60 * 60
+	});
+
+	return json({
+		pass: true,
+		feedback_for_candidate: evaluation.feedback_for_candidate,
+		session_token: sessionToken,
+		linkStatuses: submittedLinks.map((l) => ({
+			url: l.url,
+			reachable: l.reachable,
+			title: l.title,
+			error: null
+		}))
+	});
+};
