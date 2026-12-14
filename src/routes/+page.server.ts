@@ -6,6 +6,11 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ url, cookies }) => {
 	const hawanama = await getHawanamaSnapshot();
 	const ticketParam = url.searchParams.get('ticket')?.trim() || null;
+	const initialSignals = {
+		inspectedDevtools: Boolean(verifyToken(cookies.get('hw_inspect'), 'inspect')),
+		clearedSky: Boolean(verifyToken(cookies.get('hw_sky'), 'sky')),
+		foundDeckEgg: Boolean(verifyToken(cookies.get('hw_deck_egg'), 'deck_egg'))
+	};
 
 	if (ticketParam) {
 		const row = getCandidateByTicket(ticketParam);
@@ -23,6 +28,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 
 			return {
 				hawanama,
+				initialSignals,
 				step1Unlocked: true,
 				step2Submitted: true,
 				ticketContext: {
@@ -45,6 +51,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 
 		return {
 			hawanama,
+			initialSignals,
 			step1Unlocked: false,
 			step2Submitted: false,
 			ticketContext: {
@@ -78,6 +85,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 
 	return {
 		hawanama,
+		initialSignals,
 		step1Unlocked,
 		step2Submitted,
 		ticketContext: null

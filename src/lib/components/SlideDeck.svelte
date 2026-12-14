@@ -11,6 +11,7 @@
 		selectedCityIdx = $bindable(0),
 		skyCleared = false,
 		isDark = true,
+		initialFoundDeckEgg = false,
 		onToggleTheme,
 		onToggleSky,
 		onNotesOpened,
@@ -20,6 +21,7 @@
 		selectedCityIdx?: number;
 		skyCleared: boolean;
 		isDark: boolean;
+		initialFoundDeckEgg?: boolean;
 		onToggleTheme: () => void;
 		onToggleSky: () => void;
 		onNotesOpened?: () => void;
@@ -213,6 +215,9 @@
 	let lastRegularSlide = $state(0);
 	let showHiddenTrace = $state(false);
 	let discoveredHiddenTrace = $state(false);
+	$effect(() => {
+		if (initialFoundDeckEgg) discoveredHiddenTrace = true;
+	});
 	let showGrid = $state(false);
 	let showNotes = $state(false);
 	let isFullscreen = $state(false);
