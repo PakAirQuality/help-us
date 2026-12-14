@@ -59,6 +59,9 @@ describe('rebuild protocol: source, link, and copywriting guardrails', () => {
 					`Disallowed "taste check" phrasing in ${fp}`
 				).toBe(false);
 			}
+			expect(/khalid omar/i.test(text), `Use "khalido.dev" instead of full name in ${fp}`).toBe(
+				false
+			);
 		}
 	});
 
@@ -76,7 +79,7 @@ describe('rebuild protocol: source, link, and copywriting guardrails', () => {
 		expect(ADMIRED_ORGS[0]?.title).toBe('Our World in Data');
 		expect(ADMIRED_ORGS[1]?.title).toBe('Climate TRACE');
 		expect(ADMIRED_ORGS[2]?.title).toBe('Lauri Myllyvirta & CREA');
-		expect(CRAFT_REFERENCES.filter((r) => r.author === 'Khalid Omar')).toHaveLength(1);
+		expect(CRAFT_REFERENCES[CRAFT_REFERENCES.length - 1]?.author).toBe('khalido.dev');
 	});
 });
 

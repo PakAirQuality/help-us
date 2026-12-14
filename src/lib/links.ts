@@ -38,16 +38,8 @@ export const PAQI_REFERENCES: ReadingLink[] = [
 	}
 ];
 
-// 2. Workflow, agentic engineering & craft (Khalid Omar's two links folded into one entry)
+// 2. Workflow, agentic engineering & craft (khalido.dev entry placed last, folded with kotools)
 export const CRAFT_REFERENCES: ReadingLink[] = [
-	{
-		author: 'Khalid Omar',
-		title: 'You can build this yourself',
-		url: 'https://khalido.dev/blog/you-can-build-this-yourself',
-		secondaryUrl: 'https://kotools.khalido.dev/',
-		secondaryLabel: 'kotools',
-		note: 'Re-engineering workflows with agents, sharp composable CLI tools with receipts, and letting plain code win.'
-	},
 	{
 		author: 'Anthropic Research',
 		title: 'Working with AI',
@@ -64,6 +56,14 @@ export const CRAFT_REFERENCES: ReadingLink[] = [
 		title: 'No AI Slop: A Manifesto',
 		url: 'https://www.slopmanifesto.com/',
 		note: 'Craft, specificity, and respect for the reader.'
+	},
+	{
+		author: 'khalido.dev',
+		title: 'You can build this yourself',
+		url: 'https://khalido.dev/blog/you-can-build-this-yourself',
+		secondaryUrl: 'https://kotools.khalido.dev/',
+		secondaryLabel: 'kotools',
+		note: 'Re-engineering workflows with agents, sharp composable CLI tools with receipts, and letting plain code win.'
 	}
 ];
 

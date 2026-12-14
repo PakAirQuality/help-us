@@ -324,14 +324,15 @@ describe('markdown brief (/index.md & /llms.txt)', () => {
 		expect(ADMIRED_ORGS[2]?.title).toBe('Lauri Myllyvirta & CREA');
 		expect(ADMIRED_ORGS[3]?.title).toBe('IIASA');
 
-		// Khalid Omar's two links are folded into a single CRAFT_REFERENCES entry
-		const khalidEntries = CRAFT_REFERENCES.filter((r) => r.author === 'Khalid Omar');
-		expect(khalidEntries).toHaveLength(1);
-		expect(khalidEntries[0]?.secondaryLabel).toBe('kotools');
+		// khalido.dev entry is placed last in CRAFT_REFERENCES and folded with kotools (no full name used)
+		expect(md.toLowerCase()).not.toContain('khalid omar');
+		const lastCraft = CRAFT_REFERENCES[CRAFT_REFERENCES.length - 1];
+		expect(lastCraft?.author).toBe('khalido.dev');
+		expect(lastCraft?.secondaryLabel).toBe('kotools');
 
 		// References & Admired Orgs in rendered Markdown
 		expect(refsAndBelow).toContain(
-			'Khalid Omar — [You can build this yourself](https://khalido.dev/blog/you-can-build-this-yourself) and [kotools](https://kotools.khalido.dev/)'
+			'khalido.dev — [You can build this yourself](https://khalido.dev/blog/you-can-build-this-yourself) and [kotools](https://kotools.khalido.dev/)'
 		);
 		expect(refsAndBelow).toContain('https://doi.org/10.5281/zenodo.17629179');
 		expect(refsAndBelow).toContain('## Organisations & Researchers We Admire');
