@@ -34,6 +34,13 @@ Single-command rebuild verification (runs typecheck with `--fail-on-warnings`, i
 npm run verify
 ```
 
+## Repository Structure
+
+Lives locally at `~/code/paqi/help-us` and syncs with `PakAirQuality/help-us`:
+
+- [`AGENTS.md`](./AGENTS.md) — Rules, copywriting & data invariants, and rebuild verification protocol.
+- [`docs/`](./docs/README.md) — What the project knows: [`architecture.md`](./docs/architecture.md), [`security.md`](./docs/security.md), and [`deployment.md`](./docs/deployment.md).
+
 ## Docker & Production Deployment
 
 Because the app uses `node:sqlite` (WAL mode) and stores uploaded PDF resumes under `DATA_DIR=/data`, run the container on a host with a persistent `/data` volume (Fly.io, Railway, or a Linux VPS) behind **Cloudflare DNS (proxied)** + **Cloudflare Zero Trust Access** on `/admin*` and `/api/admin*`:

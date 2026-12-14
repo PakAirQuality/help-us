@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { containsSourceSecretCode } from '$lib/signals';
 import { getConfig } from './config';
 import { mintId } from './crypto';
 import type { CheckedUrl } from './urlcheck';
@@ -61,6 +62,7 @@ export interface CandidateRow {
 	cleared_sky: number;
 	opened_notes: number;
 	found_deck_egg: number;
+	used_secret_code: number;
 	human_question: string | null;
 	ticket: string | null;
 	approved_at: string | null;
@@ -122,6 +124,7 @@ export function getDb(): DatabaseSync {
 			cleared_sky INTEGER NOT NULL DEFAULT 0,
 			opened_notes INTEGER NOT NULL DEFAULT 0,
 			found_deck_egg INTEGER NOT NULL DEFAULT 0,
+			used_secret_code INTEGER NOT NULL DEFAULT 0,
 			human_question TEXT,
 			ticket TEXT UNIQUE,
 			approved_at TEXT,
@@ -158,6 +161,9 @@ export function getDb(): DatabaseSync {
 	if (!cols.has('reviewer_notes')) {
 		db.exec(`ALTER TABLE candidates ADD COLUMN reviewer_notes TEXT;`);
 	}
+	if (!cols.has('used_secret_code')) {
+		db.exec(`ALTER TABLE candidates ADD COLUMN used_secret_code INTEGER NOT NULL DEFAULT 0;`);
+	}
 
 	dbInstance = db;
 	dbPathUsed = targetPath;
@@ -179,6 +185,7 @@ export function upsertStep1Attempt(params: {
 	const db = getDb();
 	const now = new Date().toISOString();
 	const nextStatus: CandidateStatus = params.passed ? 'STEP1_PASSED' : 'STEP1_FAILED';
+	const hasSecret = containsSourceSecretCode(...params.links.flatMap((l) => [l.url, l.why]));
 
 	if (params.existingDraftId) {
 		const existing = getCandidateById(params.existingDraftId);
@@ -201,7 +208,8 @@ export function upsertStep1Attempt(params: {
 				     inspected_devtools = MAX(inspected_devtools, ?),
 				     cleared_sky = MAX(cleared_sky, ?),
 				     opened_notes = MAX(opened_notes, ?),
-				     found_deck_egg = MAX(found_deck_egg, ?)
+				     found_deck_egg = MAX(found_deck_egg, ?),
+				     used_secret_code = MAX(used_secret_code, ?)
 				 WHERE id = ?`
 			).run(
 				now,
@@ -214,6 +222,7 @@ export function upsertStep1Attempt(params: {
 				params.clearedSky ? 1 : 0,
 				params.openedNotes ? 1 : 0,
 				params.foundDeckEgg ? 1 : 0,
+				hasSecret ? 1 : 0,
 				existing.id
 			);
 			return existing.id;
@@ -225,8 +234,8 @@ export function upsertStep1Attempt(params: {
 		`INSERT INTO candidates (
 			id, created_at, updated_at, status, links_json,
 			step1_score, step1_feedback, step1_internal_notes,
-			inspected_devtools, cleared_sky, opened_notes, found_deck_egg
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			inspected_devtools, cleared_sky, opened_notes, found_deck_egg, used_secret_code
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	).run(
 		id,
 		now,
@@ -239,7 +248,8 @@ export function upsertStep1Attempt(params: {
 		params.inspectedDevtools ? 1 : 0,
 		params.clearedSky ? 1 : 0,
 		params.openedNotes ? 1 : 0,
-		params.foundDeckEgg ? 1 : 0
+		params.foundDeckEgg ? 1 : 0,
+		hasSecret ? 1 : 0
 	);
 	return id;
 }
@@ -262,6 +272,13 @@ export function saveCandidateDraft(params: {
 	const db = getDb();
 	const now = new Date().toISOString();
 	const linksJson = params.links ? JSON.stringify(params.links) : null;
+	const hasSecret = containsSourceSecretCode(
+		...(params.links?.flatMap((l) => [l.url, l.why]) ?? []),
+		params.name,
+		params.problem,
+		params.solution,
+		params.repoRef
+	);
 
 	if (params.existingId) {
 		const existing = getCandidateById(params.existingId);
@@ -289,7 +306,8 @@ export function saveCandidateDraft(params: {
 				     inspected_devtools = MAX(inspected_devtools, ?),
 				     cleared_sky = MAX(cleared_sky, ?),
 				     opened_notes = MAX(opened_notes, ?),
-				     found_deck_egg = MAX(found_deck_egg, ?)
+				     found_deck_egg = MAX(found_deck_egg, ?),
+				     used_secret_code = MAX(used_secret_code, ?)
 				 WHERE id = ?`
 			).run(
 				now,
@@ -306,6 +324,7 @@ export function saveCandidateDraft(params: {
 				params.clearedSky ? 1 : 0,
 				params.openedNotes ? 1 : 0,
 				params.foundDeckEgg ? 1 : 0,
+				hasSecret ? 1 : 0,
 				existing.id
 			);
 			return existing.id;
@@ -323,8 +342,8 @@ export function saveCandidateDraft(params: {
 			id, created_at, updated_at, status, links_json,
 			step1_score, step1_feedback, step1_internal_notes,
 			name, email, github_url, lens, problem, solution, repo_ref,
-			inspected_devtools, cleared_sky, opened_notes, found_deck_egg
-		) VALUES (?, ?, ?, 'DRAFT', ?, 0, '', '[auto-saved draft]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			inspected_devtools, cleared_sky, opened_notes, found_deck_egg, used_secret_code
+		) VALUES (?, ?, ?, 'DRAFT', ?, 0, '', '[auto-saved draft]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	).run(
 		id,
 		now,
@@ -340,7 +359,8 @@ export function saveCandidateDraft(params: {
 		params.inspectedDevtools ? 1 : 0,
 		params.clearedSky ? 1 : 0,
 		params.openedNotes ? 1 : 0,
-		params.foundDeckEgg ? 1 : 0
+		params.foundDeckEgg ? 1 : 0,
+		hasSecret ? 1 : 0
 	);
 	return id;
 }
@@ -353,16 +373,25 @@ export function saveStep3Draft(params: {
 }): boolean {
 	const db = getDb();
 	const now = new Date().toISOString();
+	const hasSecret = containsSourceSecretCode(params.humanAnswer, params.whyAirPollution);
 	const res = db
 		.prepare(
 			`UPDATE candidates
 			 SET updated_at = ?,
 			     human_answer = ?,
 			     why_air_pollution = ?,
-			     why_word_count = ?
+			     why_word_count = ?,
+			     used_secret_code = MAX(used_secret_code, ?)
 			 WHERE ticket = ? AND status = 'APPROVED_STEP3'`
 		)
-		.run(now, params.humanAnswer, params.whyAirPollution, params.whyWordCount, params.ticket);
+		.run(
+			now,
+			params.humanAnswer,
+			params.whyAirPollution,
+			params.whyWordCount,
+			hasSecret ? 1 : 0,
+			params.ticket
+		);
 	return Number(res.changes) > 0;
 }
 
@@ -388,6 +417,12 @@ export function saveStep2Submission(params: {
 	const targetStatus: CandidateStatus = params.awaitingOnPageStep3
 		? 'STEP2_PASSED'
 		: 'PENDING_HUMAN';
+	const hasSecret = containsSourceSecretCode(
+		params.name,
+		params.problem,
+		params.solution,
+		params.repoRef
+	);
 	const result = db
 		.prepare(
 			`UPDATE candidates
@@ -406,7 +441,8 @@ export function saveStep2Submission(params: {
 			     inspected_devtools = MAX(inspected_devtools, ?),
 			     cleared_sky = MAX(cleared_sky, ?),
 			     opened_notes = MAX(opened_notes, ?),
-			     found_deck_egg = MAX(found_deck_egg, ?)
+			     found_deck_egg = MAX(found_deck_egg, ?),
+			     used_secret_code = MAX(used_secret_code, ?)
 			 WHERE id = ? AND status IN ('STEP1_PASSED', 'STEP2_PASSED', 'PENDING_HUMAN')`
 		)
 		.run(
@@ -426,6 +462,7 @@ export function saveStep2Submission(params: {
 			params.clearedSky ? 1 : 0,
 			params.openedNotes ? 1 : 0,
 			params.foundDeckEgg ? 1 : 0,
+			hasSecret ? 1 : 0,
 			params.id
 		);
 	return Number(result.changes) > 0;
@@ -628,6 +665,11 @@ export function completeOnPageStep3Submission(params: {
 }): CandidateRow | null {
 	const db = getDb();
 	const now = new Date().toISOString();
+	const hasSecret = containsSourceSecretCode(
+		params.name,
+		params.repoRef,
+		params.whyAirPollution
+	);
 	const res = db
 		.prepare(
 			`UPDATE candidates
@@ -646,7 +688,8 @@ export function completeOnPageStep3Submission(params: {
 			     inspected_devtools = MAX(inspected_devtools, ?),
 			     cleared_sky = MAX(cleared_sky, ?),
 			     opened_notes = MAX(opened_notes, ?),
-			     found_deck_egg = MAX(found_deck_egg, ?)
+			     found_deck_egg = MAX(found_deck_egg, ?),
+			     used_secret_code = MAX(used_secret_code, ?)
 			 WHERE id = ? AND status IN ('STEP2_PASSED', 'PENDING_HUMAN', 'APPROVED_STEP3', 'COMPLETED')`
 		)
 		.run(
@@ -665,6 +708,7 @@ export function completeOnPageStep3Submission(params: {
 			params.clearedSky ? 1 : 0,
 			params.openedNotes ? 1 : 0,
 			params.foundDeckEgg ? 1 : 0,
+			hasSecret ? 1 : 0,
 			params.id
 		);
 	if (Number(res.changes) === 0) return null;
@@ -677,16 +721,18 @@ export function saveFollowupReply(params: {
 }): CandidateRow | null {
 	const db = getDb();
 	const now = new Date().toISOString();
+	const hasSecret = containsSourceSecretCode(params.humanAnswer);
 	const res = db
 		.prepare(
 			`UPDATE candidates
 			 SET updated_at = ?,
 			     status = 'COMPLETED',
 			     human_answer = ?,
-			     completed_at = COALESCE(completed_at, ?)
+			     completed_at = COALESCE(completed_at, ?),
+			     used_secret_code = MAX(used_secret_code, ?)
 			 WHERE ticket = ? AND status IN ('APPROVED_STEP3', 'COMPLETED')`
 		)
-		.run(now, params.humanAnswer.trim(), now, params.ticket);
+		.run(now, params.humanAnswer.trim(), now, hasSecret ? 1 : 0, params.ticket);
 	if (Number(res.changes) === 0) return null;
 	return getCandidateByTicket(params.ticket);
 }
@@ -705,6 +751,7 @@ export function completeStep3Submission(params: {
 }): CandidateRow | null {
 	const db = getDb();
 	const now = new Date().toISOString();
+	const hasSecret = containsSourceSecretCode(params.humanAnswer, params.whyAirPollution);
 	const res = db
 		.prepare(
 			`UPDATE candidates
@@ -719,7 +766,8 @@ export function completeStep3Submission(params: {
 			     completed_at = ?,
 			     inspected_devtools = MAX(inspected_devtools, ?),
 			     cleared_sky = MAX(cleared_sky, ?),
-			     found_deck_egg = MAX(found_deck_egg, ?)
+			     found_deck_egg = MAX(found_deck_egg, ?),
+			     used_secret_code = MAX(used_secret_code, ?)
 			 WHERE ticket = ? AND status IN ('APPROVED_STEP3', 'COMPLETED')`
 		)
 		.run(
@@ -734,6 +782,7 @@ export function completeStep3Submission(params: {
 			params.inspectedDevtools ? 1 : 0,
 			params.clearedSky ? 1 : 0,
 			params.foundDeckEgg ? 1 : 0,
+			hasSecret ? 1 : 0,
 			params.ticket
 		);
 	if (Number(res.changes) === 0) return null;

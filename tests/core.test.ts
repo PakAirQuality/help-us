@@ -14,6 +14,7 @@ import { signToken, verifyAdminSecret, verifyToken } from '../src/lib/server/cry
 import { escapeXml } from '../src/lib/server/eval';
 import { getClientIp } from '../src/lib/server/ip';
 import { ADMIRED_ORGS, CRAFT_REFERENCES } from '../src/lib/links';
+import { containsSourceSecretCode } from '../src/lib/signals';
 import {
 	approveCandidateForStep3,
 	attachCandidateCv,
@@ -186,6 +187,12 @@ describe('SSRF guard, URL scheme validation, proxy IP trust, & prompt-boundary e
 		const escaped = escapeXml(raw);
 		expect(escaped).not.toContain('</untrusted_submission>');
 		expect(escaped).toContain('&lt;/untrusted_submission&gt;');
+	});
+
+	it('detects the HTML-source WARONSMOG passphrase anywhere in candidate fields', () => {
+		expect(containsSourceSecretCode('Plain explanation', 'No token here')).toBe(false);
+		expect(containsSourceSecretCode('', 'Loved this paper (WARONSMOG).')).toBe(true);
+		expect(containsSourceSecretCode('war-on-smog')).toBe(true);
 	});
 });
 
@@ -441,6 +448,8 @@ describe('markdown brief (/index.md & /llms.txt)', () => {
 		expect(refsAndBelow).toContain('AirQo');
 		expect(refsAndBelow).toContain('Carbon Brief');
 		expect(refsAndBelow).toContain('ICIMOD');
+		// Secret HTML-source passphrase stays in HTML source only, never in /index.md
+		expect(md.toUpperCase()).not.toContain('WARONSMOG');
 
 		expect(md).not.toMatch(/[^\s|]—|—[^\s|]/);
 	});

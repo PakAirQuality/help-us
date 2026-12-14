@@ -111,6 +111,7 @@ export const GET: RequestHandler = async ({ cookies, request, url }) => {
 	const lines = [headers.join(',')];
 	for (const r of rows) {
 		const signals = [
+			r.used_secret_code ? 'WARONSMOG' : '',
 			r.inspected_devtools ? 'devtools' : '',
 			r.found_deck_egg ? 'deck_trace' : '',
 			r.cleared_sky ? 'clear_sky' : '',

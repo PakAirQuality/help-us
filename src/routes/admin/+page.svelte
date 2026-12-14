@@ -133,6 +133,7 @@
 				c.why_air_pollution,
 				c.reviewer_notes,
 				c.cv_original_name,
+				c.used_secret_code ? 'waronsmog' : '',
 				...c.links.map((l) => `${l.title || ''} ${l.url || ''} ${l.why || ''}`)
 			]
 				.filter(Boolean)
@@ -909,8 +910,17 @@
 									{/if}
 								</td>
 								<td class="px-3 py-2.5">
-									<div class="font-semibold" style="color: var(--heading);">
-										{c.name || 'Unnamed draft'}
+									<div class="flex flex-wrap items-center gap-1.5 font-semibold" style="color: var(--heading);">
+										<span>{c.name || 'Unnamed draft'}</span>
+										{#if c.used_secret_code}
+											<span
+												class="mono rounded border px-1.5 py-0.5 text-[10px]"
+												style="border-color: var(--success); color: var(--success);"
+												title="Included WARONSMOG code from HTML source"
+											>
+												★ WARONSMOG
+											</span>
+										{/if}
 									</div>
 									{#if c.email}
 										<div class="text-[11px]" style="color: var(--muted);">{c.email}</div>
@@ -1144,6 +1154,15 @@
 								{#if c.step2_score !== null}
 									<span class="rounded border px-1.5 py-0.5" style="border-color: var(--border);">
 										S2: {c.step2_score}/10
+									</span>
+								{/if}
+								{#if c.used_secret_code}
+									<span
+										class="rounded border px-1.5 py-0.5 font-semibold"
+										style="border-color: var(--success); color: var(--success);"
+										title="Found WARONSMOG in the HTML source and pasted it into their application"
+									>
+										[★ WARONSMOG]
 									</span>
 								{/if}
 								{#if c.inspected_devtools}

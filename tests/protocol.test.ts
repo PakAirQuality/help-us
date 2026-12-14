@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -39,6 +39,7 @@ describe('rebuild protocol: source, link, and copywriting guardrails', () => {
 	it('keeps zero unspaced em dashes and zero "taste check" UI labels across src/ and docs', () => {
 		const files = [
 			...collectSourceFiles(join(REPO_ROOT, 'src')),
+			...collectSourceFiles(join(REPO_ROOT, 'docs')),
 			join(REPO_ROOT, 'README.md'),
 			join(REPO_ROOT, 'AGENTS.md')
 		];
@@ -83,7 +84,15 @@ describe('rebuild protocol: source, link, and copywriting guardrails', () => {
 
 		const appHtml = readFileSync(join(REPO_ROOT, 'src', 'app.html'), 'utf8');
 		expect(appHtml).toContain('Since you got this far: please apply (#apply)');
+		expect(appHtml).toContain('WARONSMOG');
 		expect(appHtml).toContain('await hawanama.inspect()');
+
+		// Repo convention: AGENTS.md (the rules) + docs/ (what the project knows)
+		expect(existsSync(join(REPO_ROOT, 'AGENTS.md'))).toBe(true);
+		expect(existsSync(join(REPO_ROOT, 'docs', 'README.md'))).toBe(true);
+		expect(existsSync(join(REPO_ROOT, 'docs', 'architecture.md'))).toBe(true);
+		expect(existsSync(join(REPO_ROOT, 'docs', 'security.md'))).toBe(true);
+		expect(existsSync(join(REPO_ROOT, 'docs', 'deployment.md'))).toBe(true);
 	});
 });
 
@@ -144,13 +153,13 @@ describe('rebuild protocol: direct on-page 3-step completion + human shortlist f
 		// While in STEP2_PASSED (before Step 3 submit), candidate is still in-progress rather than submitted
 		expect(listAdminCandidates()).toHaveLength(0);
 
-		// Step 3 filled directly on the same page
+		// Step 3 filled directly on the same page (including WARONSMOG from HTML source inspection)
 		const completed = completeOnPageStep3Submission({
 			id,
 			name: 'Zainab Malik',
 			email: 'zainab@example.org',
 			githubUrl: 'https://github.com/zainab-example',
-			repoRef: null,
+			repoRef: 'WARONSMOG',
 			whyAirPollution: 'Living through winter inversions in Punjab pushed me into atmospheric physics...',
 			whyWordCount: 158,
 			cvFilename: `${id}_cv.pdf`,
@@ -162,6 +171,7 @@ describe('rebuild protocol: direct on-page 3-step completion + human shortlist f
 			foundDeckEgg: true
 		});
 		expect(completed?.status).toBe('COMPLETED');
+		expect(completed?.used_secret_code).toBe(1);
 		expect(listAdminCandidates()).toHaveLength(1);
 		expect(listAdminCandidates()[0]?.cv_original_name).toBe('zainab_cv.pdf');
 

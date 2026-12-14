@@ -279,7 +279,7 @@ export const POST: RequestHandler = async (event) => {
 				`Work:   ${githubUrl}`,
 				`Lens:   ${completed.lens}`,
 				`Scores: step1=${completed.step1_score}/10 | step2=${completed.step2_score ?? '—'}/10`,
-				`Signals: devtools=${inspectedDevtools} | deck_trace=${foundDeckEgg} | sky=${clearedSky}`,
+				`Signals: WARONSMOG=${Boolean(completed.used_secret_code)} | devtools=${inspectedDevtools} | deck_trace=${foundDeckEgg} | sky=${clearedSky}`,
 				'',
 				'--- Step 2: What to build / explore ---',
 				completed.problem || '',

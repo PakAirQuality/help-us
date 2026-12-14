@@ -19,6 +19,7 @@
 		draftSavedLabel = null,
 		canClearDraft = false,
 		onClearDraft,
+		usedSecretCode = false,
 		signals
 	}: {
 		pct: number;
@@ -31,6 +32,7 @@
 		draftSavedLabel: string | null;
 		canClearDraft?: boolean;
 		onClearDraft?: () => void;
+		usedSecretCode?: boolean;
 		signals: SignalFlags;
 	} = $props();
 
@@ -256,6 +258,15 @@
 		</span>
 
 		<div class="flex items-center gap-2.5">
+			{#if usedSecretCode}
+				<span
+					class="rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+					style="border-color: var(--success); color: var(--success);"
+					title="HTML source code detected — highlighted for PAQI human reviewers"
+				>
+					★ WARONSMOG noted
+				</span>
+			{/if}
 			{#if draftSavedLabel}
 				<span style="color: var(--success);">● {draftSavedLabel}</span>
 				{#if canClearDraft && onClearDraft}

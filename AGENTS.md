@@ -1,27 +1,39 @@
-# help-us — agent guide
+# help-us — agent rules
 
-SvelteKit + Tailwind CSS v4 + `node:sqlite` + `@google/genai` (`@sveltejs/adapter-node`).
+Every PAQI project is a GitHub repository living locally at `~/code/<owner>/<repo>` (`~/code/paqi/help-us`, synced to `https://github.com/PakAirQuality/help-us`).
 
-## Invariants
+**Read both `AGENTS.md` (the rules) and `docs/` (what the project knows) at the start of every session before making changes.**
 
-- **Never clamp, smooth away, or zero-fill an air-quality reading.** Missing data stays `null` (`—` in UI). Readings above 300 or 500 µg/m³ render as measured (`src/lib/aqi.ts`).
-- **Keep grading metadata off the wire.** `POST /api/step1` and `POST /api/step2` never return numeric `score` or `internal_notes` to the browser; those belong exclusively in `/admin`.
-- **Server-enforced gates & full persistence.** Step 02 requires an HMAC-signed `session_token` (`kind: 'step1'`) minted by `src/lib/server/crypto.ts`. Step 03 requires an approved `ticket` row in SQLite and enforces the 230-word hard ceiling and `%PDF-` magic-byte check on the server. `POST /api/draft` and `upsertStep1Attempt` persist partial drafts and Step 01 attempts without ever overwriting submitted proposals.
-- **Untrusted inputs & redirect-safe SSRF guard.** Fetched `<title>` / `<meta>` / OpenGraph tags and candidate prose are untrusted; `src/lib/server/urlcheck.ts` resolves DNS prior to every fetch AND every manual redirect hop, rejecting private, loopback, link-local, CGNAT, and cloud-metadata IP ranges.
-- **Gemini SDK.** Use `@google/genai` Interactions API (`ai.interactions.create` with `gemini-4-hydrogen` and `store: false`), never deprecated `generateContent` or `gemini-2.x` models.
+## Stack
 
-## Layout
+Svelte 5 (runes) + SvelteKit + Tailwind CSS v4 + `node:sqlite` + `@google/genai` (`@sveltejs/adapter-node`), targeting Node >= 22.13.
 
-- `src/lib/aqi.ts` — PM2.5 bands, US EPA AQI breakpoints (unclamped), WHO multiples.
-- `src/lib/url.ts` — Shared `http(s)` URL validation helper neutralizing `javascript:` / `data:` / credentialed URIs.
-- `src/lib/links.ts` — Verified PAQI references, workflow/craft reading list (`khalido.dev` + `kotools`), and priority-ordered admired organisations (`OWID`, `Climate TRACE`, `Lauri Myllyvirta & CREA`, `IIASA`, `WashU ACAG`, `CAMS`, `Carbon Brief`, `EPIC AQLI`, `State of Global Air`, `OpenAQ`, `ICIMOD`, `AirQo`).
-- `src/lib/components/` — `SlideDeck.svelte`, `BlockWave.svelte`, `ExponentialCharts.svelte`, `ApplicationProgress.svelte`, `LinkPreviewCard.svelte`, `XkcdPopover.svelte`, `Confetti.svelte`.
-- `src/lib/server/` — `analytics.ts`, `config.ts`, `crypto.ts`, `db.ts`, `eval.ts`, `hawanama.ts`, `ip.ts`, `mail.ts`, `markdown.ts`, `ratelimit.ts`, `urlcheck.ts`.
-- `src/routes/admin/` — Token-gated human review queue, candidate pool, and built-in zero-dependency visitor/funnel analytics (`/admin`).
+## Hard Rules & Invariants
+
+1. **Never clamp, smooth away, or zero-fill an air-quality reading.** Missing data stays `null` (`—` in UI). Readings above 300 or 500 µg/m³ render as measured (`src/lib/aqi.ts`).
+2. **Keep grading metadata off the wire.** `POST /api/step1` and `POST /api/step2` never return numeric `score` or `internal_notes` to the browser; those belong exclusively in `/admin`.
+3. **Copywriting & style rules (enforced automatically by `tests/protocol.test.ts`):**
+   - Never use unspaced em dashes. Either avoid em dashes or put spaces on both sides (` — `).
+   - Never label the progress HUD or UI as `"taste check"`.
+   - Never mention PAQI team size or hiring headcount numbers.
+   - Always refer to `khalido.dev` (placed last in `CRAFT_REFERENCES`, folded with `kotools`) rather than using a full personal name.
+4. **Server-enforced gates, URL safety & full persistence.**
+   - Step 02 requires an HMAC-signed `session_token` (`kind: 'step1'`). Step 03 requires either a Step 02-unlocked session or an approved shortlist `ticket`, enforces the 230-word hard ceiling, and checks `%PDF-` magic bytes on the server.
+   - All candidate-supplied external URLs must pass `safeExternalHttpUrl` (`src/lib/url.ts`), and server-side link previews must go through the DNS-rebinding-pinned `urlcheck.ts` unfurler.
+   - Partial inputs and Step 01 attempts auto-save continuously without overwriting completed submissions.
+5. **Icon imports.** Import icons directly from `@lucide/svelte/icons/<icon-name>` — never from the `@lucide/svelte` barrel export (which pulls 4,500+ modules into Vite transforms).
+6. **Gemini SDK.** Use `@google/genai` Interactions API (`ai.interactions.create` with `gemini-4-hydrogen` and `store: false`), never deprecated `generateContent` or `gemini-2.x` models.
+
+## Knowledge Base (`docs/`)
+
+- `docs/README.md` — Project overview, PAQI ecosystem map, and editorial voice.
+- `docs/architecture.md` — 3-step funnel, SQLite schema (`candidates` & `visits`), zero-dependency telemetry, and curiosity signals (`WARONSMOG`, DevTools, Slide `00`).
+- `docs/security.md` — Threat model, SSRF/DNS-rebinding defenses, CSP, proxy IP resolution, and production `ADMIN_TOKEN` fail-closed rules.
+- `docs/deployment.md` — Production hosting playbook (Cloudflare Edge + Zero Trust Access + persistent `/data` container vs. Cloudflare Workers + D1 + R2).
 
 ## Rebuild Verification Protocol
 
-Run `npm run verify` before every commit or deploy (runs `svelte-check`, `vitest` unit & source-guardrail tests in `tests/`, and `vite build`):
+Run `npm run verify` before every commit or deploy (`svelte-check --fail-on-warnings && vitest run && vite build`):
 
 ```bash
 npm run verify

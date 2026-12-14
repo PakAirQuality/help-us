@@ -9,6 +9,7 @@
 	import SlideDeck from '$lib/components/SlideDeck.svelte';
 	import XkcdPopover from '$lib/components/XkcdPopover.svelte';
 	import { ADMIRED_ORGS, CRAFT_REFERENCES, PAQI_REFERENCES } from '$lib/links';
+	import { containsSourceSecretCode } from '$lib/signals';
 	import { safeExternalHttpUrl } from '$lib/url';
 	import type { PageData } from './$types';
 
@@ -251,6 +252,17 @@
 	});
 
 	const readyPicksCount = $derived(linkChecks.filter((c) => c.state === 'ready').length);
+	const hasSourceSecretCode = $derived(
+		containsSourceSecretCode(
+			...links.flatMap((l) => [l.url, l.why]),
+			name,
+			problem,
+			solution,
+			repoRef,
+			humanAnswer,
+			whyAirPollution
+		)
+	);
 
 	// Step 3 is unlocked right on the page once Step 2 is saved (OR via a shortlist follow-up ticket)
 	const isTicketMode = $derived(Boolean(data.ticketContext?.valid));
@@ -1219,8 +1231,9 @@
 				<section id="apply" class="mt-10 border-t pt-6" style="border-color: var(--border);">
 					<template data-for-curious-builders="since-you-got-this-far">
 						Inspecting the #apply DOM? You are already doing what we value — looking under the
-						surface. Even if your background is non-traditional, please send your 3 links below; a
-						human at PAQI reads every completed application directly.
+						surface. Even if your background is non-traditional, please send your 3 links below and
+						paste the secret code WARONSMOG anywhere in your answers so our human reviewers spot
+						your attention to detail.
 					</template>
 					<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
 						<h2 style="margin: 0;">help us — talk is cheap, build something useful</h2>
@@ -1252,6 +1265,7 @@
 						{draftSavedLabel}
 						canClearDraft={!step3Done}
 						onClearDraft={clearLocalDraft}
+						usedSecretCode={hasSourceSecretCode}
 						signals={{
 							clearedSky: everClearedSky,
 							openedNotes,
