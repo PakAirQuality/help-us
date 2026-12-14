@@ -1,5 +1,5 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { getConfig } from './config';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { getConfig, isWeakOrDefaultSecret } from './config';
 
 export interface SignedPayload {
 	kind: 'draft' | 'step1' | 'inspect' | 'sky' | 'deck_egg' | 'admin';
@@ -26,8 +26,11 @@ export function verifyToken(
 	expectedKind: SignedPayload['kind'],
 	secret = getConfig().sessionSecret
 ): SignedPayload | null {
-	if (!token || !token.includes('.')) return null;
-	const [body, sig] = token.split('.');
+	if (!token || token.length > 1024) return null;
+	const dotIdx = token.indexOf('.');
+	if (dotIdx <= 0 || token.indexOf('.', dotIdx + 1) !== -1) return null;
+	const body = token.slice(0, dotIdx);
+	const sig = token.slice(dotIdx + 1);
 	if (!body || !sig) return null;
 
 	const expectedSig = createHmac('sha256', secret).update(body).digest();
@@ -48,10 +51,20 @@ export function verifyToken(
 
 export function verifyAdminSecret(candidate: string | undefined | null): boolean {
 	if (!candidate) return false;
-	const expected = Buffer.from(getConfig().adminToken, 'utf8');
-	const actual = Buffer.from(candidate.trim(), 'utf8');
-	if (expected.length !== actual.length) return false;
-	return timingSafeEqual(expected, actual);
+	const cfg = getConfig();
+	if (!cfg.adminToken) return false;
+	// Fail closed in production if ADMIN_TOKEN was left at a known placeholder or < 16 chars
+	if (cfg.isProd && isWeakOrDefaultSecret(cfg.adminToken)) {
+		console.error(
+			'[help-us] Refusing /admin authentication: ADMIN_TOKEN is unset or uses an insecure placeholder in production.'
+		);
+		return false;
+	}
+
+	// Compare fixed-width SHA-256 digests so secret length is never leaked via timing
+	const expectedDigest = createHash('sha256').update(cfg.adminToken, 'utf8').digest();
+	const actualDigest = createHash('sha256').update(candidate.trim(), 'utf8').digest();
+	return timingSafeEqual(expectedDigest, actualDigest);
 }
 
 export function mintId(): string {

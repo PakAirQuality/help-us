@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { signToken, verifyToken } from '$lib/server/crypto';
 import { upsertStep1Attempt, type SubmittedLink } from '$lib/server/db';
 import { evaluateStep1Links } from '$lib/server/eval';
+import { getClientIp, isHttpsRequest } from '$lib/server/ip';
 import { checkRateLimit } from '$lib/server/ratelimit';
 import { verifyAndInspectUrl } from '$lib/server/urlcheck';
 import type { RequestHandler } from './$types';
@@ -11,13 +12,12 @@ interface RawLinkInput {
 	why?: unknown;
 }
 
-export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
-	let ip = 'local';
-	try {
-		ip = getClientAddress();
-	} catch {
-		// Ignore when client address is unavailable in tests
+export const POST: RequestHandler = async (event) => {
+	const { request, cookies, url } = event;
+	if (Number(request.headers.get('content-length') || 0) > 65_536) {
+		return json({ error: 'Payload too large.' }, { status: 413 });
 	}
+	const ip = getClientIp(event);
 
 	const rl = checkRateLimit(`step1:${ip}`, 8, 15 * 60 * 1000);
 	if (!rl.allowed) {
@@ -103,6 +103,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 		foundDeckEgg
 	});
 
+	const secureCookie = isHttpsRequest(url, request.headers);
 	const draftCookie = signToken({
 		kind: 'draft',
 		sub: candidateId,
@@ -111,6 +112,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	cookies.set('hw_draft', draftCookie, {
 		path: '/',
 		httpOnly: true,
+		secure: secureCookie,
 		sameSite: 'lax',
 		maxAge: 30 * 24 * 60 * 60
 	});
@@ -141,6 +143,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	cookies.set('hw_step1', sessionToken, {
 		path: '/',
 		httpOnly: true,
+		secure: secureCookie,
 		sameSite: 'lax',
 		maxAge: 7 * 24 * 60 * 60
 	});

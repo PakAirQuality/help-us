@@ -10,7 +10,9 @@ import {
 	type PoolStage
 } from '$lib/server/db';
 import { sendMail } from '$lib/server/mail';
+import { getClientIp, isHttpsRequest } from '$lib/server/ip';
 import { checkRateLimit } from '$lib/server/ratelimit';
+import { safeExternalHttpUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
 
 function isAuthorized(cookiesGet: (name: string) => string | undefined, authHeader: string | null) {
@@ -21,7 +23,12 @@ function isAuthorized(cookiesGet: (name: string) => string | undefined, authHead
 	return false;
 }
 
-export const POST: RequestHandler = async ({ request, cookies, url, getClientAddress }) => {
+export const POST: RequestHandler = async (event) => {
+	const { request, cookies, url } = event;
+	if (Number(request.headers.get('content-length') || 0) > 65_536) {
+		return json({ error: 'Payload too large.' }, { status: 413 });
+	}
+
 	let body: Record<string, unknown>;
 	try {
 		body = await request.json();
@@ -32,12 +39,7 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
 	const action = String(body.action || '');
 
 	if (action === 'login') {
-		let ip = 'local';
-		try {
-			ip = getClientAddress();
-		} catch {
-			// Ignore when unavailable in tests
-		}
+		const ip = getClientIp(event);
 		const rl = checkRateLimit(`admin-login:${ip}`, 10, 15 * 60 * 1000);
 		if (!rl.allowed) {
 			return json(
@@ -57,7 +59,7 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
 		cookies.set('hw_admin', adminCookie, {
 			path: '/',
 			httpOnly: true,
-			secure: url.protocol === 'https:',
+			secure: isHttpsRequest(url, request.headers),
 			sameSite: 'lax',
 			maxAge: 14 * 24 * 60 * 60
 		});
@@ -78,11 +80,16 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
 		if (!name) {
 			return json({ error: 'Candidate name is required.' }, { status: 400 });
 		}
+		const rawGithubInput = typeof body.github_url === 'string' ? body.github_url.trim() : '';
+		const safeGithub = rawGithubInput ? safeExternalHttpUrl(rawGithubInput, 400) : null;
+		if (rawGithubInput && !safeGithub) {
+			return json({ error: 'Portfolio / GitHub URL must start with https:// or http://.' }, { status: 400 });
+		}
 		const rawStage = typeof body.pool_stage === 'string' ? (body.pool_stage as PoolStage) : 'FUTURE_POOL';
 		const created = createManualPoolCandidate({
 			name,
 			email: typeof body.email === 'string' ? body.email.trim().slice(0, 160) : null,
-			githubUrl: typeof body.github_url === 'string' ? body.github_url.trim().slice(0, 400) : null,
+			githubUrl: safeGithub,
 			lens: typeof body.lens === 'string' ? body.lens.trim().slice(0, 60) : 'geospatial-ml',
 			poolStage: POOL_STAGES.includes(rawStage) ? rawStage : 'FUTURE_POOL',
 			problem: typeof body.problem === 'string' ? body.problem.trim().slice(0, 2500) : null,

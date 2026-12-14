@@ -1,15 +1,15 @@
 import { json } from '@sveltejs/kit';
+import { getClientIp } from '$lib/server/ip';
 import { checkRateLimit } from '$lib/server/ratelimit';
 import { verifyAndInspectUrl } from '$lib/server/urlcheck';
 import type { RequestHandler } from './$types';
 
-export const POST: RequestHandler = async ({ request, getClientAddress }) => {
-	let ip = 'local';
-	try {
-		ip = getClientAddress();
-	} catch {
-		// Ignore when client address is unavailable in tests
+export const POST: RequestHandler = async (event) => {
+	const { request } = event;
+	if (Number(request.headers.get('content-length') || 0) > 8192) {
+		return json({ error: 'Payload too large.' }, { status: 413 });
 	}
+	const ip = getClientIp(event);
 
 	const rl = checkRateLimit(`preview:${ip}`, 50, 10 * 60 * 1000);
 	if (!rl.allowed) {

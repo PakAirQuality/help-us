@@ -80,6 +80,10 @@ describe('rebuild protocol: source, link, and copywriting guardrails', () => {
 		expect(ADMIRED_ORGS[1]?.title).toBe('Climate TRACE');
 		expect(ADMIRED_ORGS[2]?.title).toBe('Lauri Myllyvirta & CREA');
 		expect(CRAFT_REFERENCES[CRAFT_REFERENCES.length - 1]?.author).toBe('khalido.dev');
+
+		const appHtml = readFileSync(join(REPO_ROOT, 'src', 'app.html'), 'utf8');
+		expect(appHtml).toContain('Since you got this far: please apply (#apply)');
+		expect(appHtml).toContain('await hawanama.inspect()');
 	});
 });
 

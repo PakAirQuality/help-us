@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { access, readFile, unlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { error, json } from '@sveltejs/kit';
 import { mintId, verifyAdminSecret, verifyToken } from '$lib/server/crypto';
@@ -6,6 +6,7 @@ import { attachCandidateCv, getCandidateById, getUploadsDir } from '$lib/server/
 import type { RequestHandler } from './$types';
 
 const MAX_CV_BYTES = 5 * 1024 * 1024;
+const MAX_MULTIPART_BYTES = 6 * 1024 * 1024;
 
 function isAuthed(cookiesGet: (name: string) => string | undefined, authHeader: string | null) {
 	return (
@@ -26,11 +27,13 @@ export const GET: RequestHandler = async ({ params, cookies, request, url }) => 
 
 	const safeName = basename(row.cv_filename);
 	const fullPath = join(getUploadsDir(), safeName);
-	if (!existsSync(fullPath)) {
+	try {
+		await access(fullPath);
+	} catch {
 		throw error(404, 'Stored CV file missing');
 	}
 
-	const data = readFileSync(fullPath);
+	const data = await readFile(fullPath);
 	const datePrefix = (row.completed_at || row.created_at || '').slice(0, 10);
 	const cleanCandidate = (row.name || row.id).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
 	const baseDownload = (row.cv_original_name || `${cleanCandidate}.pdf`).replace(
@@ -44,6 +47,10 @@ export const GET: RequestHandler = async ({ params, cookies, request, url }) => 
 		headers: {
 			'content-type': 'application/pdf',
 			'content-disposition': `${disposition}; filename="${downloadName}"`,
+			'x-content-type-options': 'nosniff',
+			'cross-origin-resource-policy': 'same-origin',
+			'content-security-policy':
+				"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'",
 			'cache-control': 'private, no-store'
 		}
 	});
@@ -53,6 +60,9 @@ export const GET: RequestHandler = async ({ params, cookies, request, url }) => 
 export const POST: RequestHandler = async ({ params, cookies, request }) => {
 	if (!isAuthed((n) => cookies.get(n), request.headers.get('authorization'))) {
 		return json({ error: 'Unauthorized.' }, { status: 401 });
+	}
+	if (Number(request.headers.get('content-length') || 0) > MAX_MULTIPART_BYTES) {
+		return json({ error: 'PDF exceeds the 5 MB limit.' }, { status: 413 });
 	}
 
 	const row = getCandidateById(params.id);
@@ -80,8 +90,13 @@ export const POST: RequestHandler = async ({ params, cookies, request }) => {
 		return json({ error: 'File must be a valid PDF document.' }, { status: 400 });
 	}
 
-	const safeStoredName = `${row.id}_${mintId().slice(0, 8)}.pdf`;
-	writeFileSync(join(getUploadsDir(), safeStoredName), buf);
+	const cleanId = basename(row.id).replace(/[^a-zA-Z0-9_-]/g, '');
+	const safeStoredName = `${cleanId}_${mintId().slice(0, 8)}.pdf`;
+	const uploadsDir = getUploadsDir();
+	await writeFile(join(uploadsDir, safeStoredName), buf, { mode: 0o600 });
+	if (row.cv_filename && row.cv_filename !== safeStoredName) {
+		await unlink(join(uploadsDir, basename(row.cv_filename))).catch(() => {});
+	}
 
 	const updated = attachCandidateCv({
 		id: row.id,

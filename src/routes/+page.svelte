@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { Moon, Sun } from '@lucide/svelte';
+	import Moon from '@lucide/svelte/icons/moon';
+	import Sun from '@lucide/svelte/icons/sun';
 	import { bandForPm25 } from '$lib/aqi';
 	import ApplicationProgress from '$lib/components/ApplicationProgress.svelte';
 	import Confetti from '$lib/components/Confetti.svelte';
@@ -8,6 +9,7 @@
 	import SlideDeck from '$lib/components/SlideDeck.svelte';
 	import XkcdPopover from '$lib/components/XkcdPopover.svelte';
 	import { ADMIRED_ORGS, CRAFT_REFERENCES, PAQI_REFERENCES } from '$lib/links';
+	import { safeExternalHttpUrl } from '$lib/url';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -1215,6 +1217,11 @@
 
 				<!-- Progressive 3-Step Funnel (All 3 steps filled directly on this page + human follow-up support) -->
 				<section id="apply" class="mt-10 border-t pt-6" style="border-color: var(--border);">
+					<template data-for-curious-builders="since-you-got-this-far">
+						Inspecting the #apply DOM? You are already doing what we value — looking under the
+						surface. Even if your background is non-traditional, please send your 3 links below; a
+						human at PAQI reads every completed application directly.
+					</template>
 					<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
 						<h2 style="margin: 0;">help us — talk is cheap, build something useful</h2>
 						<a
@@ -1271,13 +1278,16 @@
 										<span style="color: var(--muted);">{data.ticketContext.email}</span>
 									</div>
 									<div style="color: var(--muted);">
-										<strong style="color: var(--text);">{data.ticketContext.name}</strong> ·
-										<a
-											href={data.ticketContext.githubUrl ?? '#'}
-											target="_blank"
-											rel="noopener"
-											class="underline">{data.ticketContext.githubUrl}</a
-										>
+										<strong style="color: var(--text);">{data.ticketContext.name}</strong>
+										{#if safeExternalHttpUrl(data.ticketContext.githubUrl)}
+											·
+											<a
+												href={safeExternalHttpUrl(data.ticketContext.githubUrl)}
+												target="_blank"
+												rel="noopener noreferrer"
+												class="underline">{data.ticketContext.githubUrl}</a
+											>
+										{/if}
 									</div>
 									{#if data.ticketContext.problem}
 										<p

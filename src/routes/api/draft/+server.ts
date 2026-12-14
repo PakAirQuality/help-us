@@ -1,12 +1,25 @@
 import { json } from '@sveltejs/kit';
 import { signToken, verifyToken } from '$lib/server/crypto';
 import { saveCandidateDraft, saveStep3Draft } from '$lib/server/db';
+import { getClientIp, isHttpsRequest } from '$lib/server/ip';
 import { checkRateLimit } from '$lib/server/ratelimit';
+import { sanitizeSocialImageUrl } from '$lib/server/urlcheck';
+import { safeExternalHttpUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
+
+const MAX_JSON_BYTES = 65_536;
+const DANGEROUS_SCHEME_RE = /^\s*(javascript|data|vbscript|file|blob):/i;
 
 function cleanStr(val: unknown, maxLen: number): string | null {
 	if (typeof val !== 'string') return null;
 	return val.slice(0, maxLen);
+}
+
+function cleanDraftUrl(val: unknown, maxLen: number): string {
+	if (typeof val !== 'string') return '';
+	const trimmed = val.trim().slice(0, maxLen);
+	if (!trimmed || DANGEROUS_SCHEME_RE.test(trimmed)) return '';
+	return trimmed;
 }
 
 function countWords(text: string | null): number | null {
@@ -15,14 +28,14 @@ function countWords(text: string | null): number | null {
 	return t ? t.split(/\s+/).length : 0;
 }
 
-export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
-	let ip = 'local';
-	try {
-		ip = getClientAddress();
-	} catch {
-		// Ignore when unavailable in tests
+export const POST: RequestHandler = async (event) => {
+	const { request, cookies, url } = event;
+	const contentLen = Number(request.headers.get('content-length') || 0);
+	if (contentLen > MAX_JSON_BYTES) {
+		return json({ error: 'Draft payload too large.' }, { status: 413 });
 	}
 
+	const ip = getClientIp(event);
 	const rl = checkRateLimit(`draft:${ip}`, 90, 10 * 60 * 1000);
 	if (!rl.allowed) {
 		return json({ ok: false, retryAfterSec: rl.retryAfterSec }, { status: 429 });
@@ -58,11 +71,14 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	if (Array.isArray(body.links)) {
 		links = body.links.slice(0, 3).map((item) => {
 			const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+			const linkUrl = cleanDraftUrl(obj.url, 500);
+			const validBase = safeExternalHttpUrl(linkUrl);
+			const rawImage = cleanStr(obj.image, 1000);
 			return {
-				url: cleanStr(obj.url, 500) || '',
+				url: linkUrl,
 				why: cleanStr(obj.why, 240) || '',
 				title: cleanStr(obj.title, 180),
-				image: cleanStr(obj.image, 1000)
+				image: validBase && rawImage ? sanitizeSocialImageUrl(rawImage, validBase) : null
 			};
 		});
 	}
@@ -71,12 +87,13 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	const clearedSky = Boolean(verifyToken(cookies.get('hw_sky'), 'sky'));
 	const foundDeckEgg = Boolean(verifyToken(cookies.get('hw_deck_egg'), 'deck_egg'));
 
+	const rawGithub = cleanDraftUrl(body.github_url, 400);
 	const id = saveCandidateDraft({
 		existingId,
 		links,
 		name: cleanStr(body.name, 120),
 		email: cleanStr(body.email, 160),
-		githubUrl: cleanStr(body.github_url, 400),
+		githubUrl: rawGithub || null,
 		lens: cleanStr(body.lens, 60),
 		problem: cleanStr(body.problem, 2500),
 		solution: cleanStr(body.solution, 3000),
@@ -96,6 +113,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 		cookies.set('hw_draft', signed, {
 			path: '/',
 			httpOnly: true,
+			secure: isHttpsRequest(url, request.headers),
 			sameSite: 'lax',
 			maxAge: 30 * 24 * 60 * 60
 		});

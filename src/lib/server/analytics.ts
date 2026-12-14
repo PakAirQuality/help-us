@@ -89,6 +89,7 @@ function ensureAnalyticsSchema() {
 		);
 
 		CREATE INDEX IF NOT EXISTS idx_visits_day_kind ON visits(day DESC, kind);
+		CREATE INDEX IF NOT EXISTS idx_visits_kind_day ON visits(kind, day DESC);
 		CREATE INDEX IF NOT EXISTS idx_visits_source ON visits(kind, source);
 		CREATE INDEX IF NOT EXISTS idx_visits_country ON visits(kind, country);
 	`);
@@ -257,30 +258,27 @@ export function getAnalyticsSnapshot(): AnalyticsSnapshot {
 	const day7Cutoff = days14[days14.length - 7];
 	const day14Cutoff = days14[0];
 
-	const allTimeRow = db
+	const totalsRow = db
 		.prepare(
-			`SELECT COUNT(DISTINCT visitor_hash) AS uniques, COUNT(*) AS views
-			 FROM visits WHERE kind = 'page'`
+			`SELECT
+				COUNT(DISTINCT CASE WHEN kind = 'page' THEN visitor_hash END) AS all_uniques,
+				SUM(CASE WHEN kind = 'page' THEN 1 ELSE 0 END) AS all_views,
+				COUNT(DISTINCT CASE WHEN kind = 'page' AND day >= ? THEN visitor_hash END) AS d7_uniques,
+				SUM(CASE WHEN kind = 'page' AND day >= ? THEN 1 ELSE 0 END) AS d7_views,
+				COUNT(DISTINCT CASE WHEN kind = 'page' AND day = ? THEN visitor_hash END) AS today_uniques,
+				SUM(CASE WHEN kind = 'page' AND day = ? THEN 1 ELSE 0 END) AS today_views,
+				SUM(CASE WHEN kind = 'markdown' THEN 1 ELSE 0 END) AS md_reads
+			 FROM visits`
 		)
-		.get() as { uniques: number; views: number };
-
-	const last7dRow = db
-		.prepare(
-			`SELECT COUNT(DISTINCT visitor_hash) AS uniques, COUNT(*) AS views
-			 FROM visits WHERE kind = 'page' AND day >= ?`
-		)
-		.get(day7Cutoff) as { uniques: number; views: number };
-
-	const todayRow = db
-		.prepare(
-			`SELECT COUNT(DISTINCT visitor_hash) AS uniques, COUNT(*) AS views
-			 FROM visits WHERE kind = 'page' AND day = ?`
-		)
-		.get(today) as { uniques: number; views: number };
-
-	const mdRow = db
-		.prepare(`SELECT COUNT(*) AS reads FROM visits WHERE kind = 'markdown'`)
-		.get() as { reads: number };
+		.get(day7Cutoff, day7Cutoff, today, today) as {
+		all_uniques: number;
+		all_views: number;
+		d7_uniques: number;
+		d7_views: number;
+		today_uniques: number;
+		today_views: number;
+		md_reads: number;
+	};
 
 	const rawDaily = db
 		.prepare(
@@ -368,16 +366,16 @@ export function getAnalyticsSnapshot(): AnalyticsSnapshot {
 
 	return {
 		totals: {
-			allTimeUniques: Number(allTimeRow?.uniques || 0),
-			allTimeViews: Number(allTimeRow?.views || 0),
-			last7dUniques: Number(last7dRow?.uniques || 0),
-			last7dViews: Number(last7dRow?.views || 0),
-			todayUniques: Number(todayRow?.uniques || 0),
-			todayViews: Number(todayRow?.views || 0),
-			markdownAndAgentReads: Number(mdRow?.reads || 0)
+			allTimeUniques: Number(totalsRow?.all_uniques || 0),
+			allTimeViews: Number(totalsRow?.all_views || 0),
+			last7dUniques: Number(totalsRow?.d7_uniques || 0),
+			last7dViews: Number(totalsRow?.d7_views || 0),
+			todayUniques: Number(totalsRow?.today_uniques || 0),
+			todayViews: Number(totalsRow?.today_views || 0),
+			markdownAndAgentReads: Number(totalsRow?.md_reads || 0)
 		},
 		funnel: {
-			uniqueVisitors: Number(allTimeRow?.uniques || 0),
+			uniqueVisitors: Number(totalsRow?.all_uniques || 0),
 			step1Attempted: Number(funnelRow?.step1_attempted || 0),
 			step1Passed: Number(funnelRow?.step1_passed || 0),
 			step2Saved: Number(funnelRow?.step2_saved || 0),

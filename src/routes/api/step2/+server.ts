@@ -2,7 +2,9 @@ import { json } from '@sveltejs/kit';
 import { verifyToken } from '$lib/server/crypto';
 import { getCandidateById, saveStep2Submission, type SubmittedLink } from '$lib/server/db';
 import { evaluateStep2Proposal } from '$lib/server/eval';
+import { getClientIp } from '$lib/server/ip';
 import { checkRateLimit } from '$lib/server/ratelimit';
+import { safeExternalHttpUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
 
 function countWords(text: string): number {
@@ -11,13 +13,12 @@ function countWords(text: string): number {
 	return trimmed.split(/\s+/).length;
 }
 
-export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
-	let ip = 'local';
-	try {
-		ip = getClientAddress();
-	} catch {
-		// Ignore when client address is unavailable in tests
+export const POST: RequestHandler = async (event) => {
+	const { request, cookies } = event;
+	if (Number(request.headers.get('content-length') || 0) > 65_536) {
+		return json({ error: 'Payload too large.' }, { status: 413 });
 	}
+	const ip = getClientIp(event);
 
 	const rl = checkRateLimit(`step2:${ip}`, 10, 60 * 60 * 1000);
 	if (!rl.allowed) {
@@ -60,10 +61,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 		typeof body.email === 'string' && body.email.trim()
 			? body.email.trim().toLowerCase().slice(0, 160)
 			: null;
-	const githubUrl =
-		typeof body.github_url === 'string' && body.github_url.trim()
-			? body.github_url.trim().slice(0, 400)
-			: null;
+	const githubUrl = safeExternalHttpUrl(body.github_url, 400);
 	const repoRef =
 		typeof body.repo_ref === 'string' && body.repo_ref.trim()
 			? body.repo_ref.trim().slice(0, 300)

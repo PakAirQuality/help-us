@@ -2,19 +2,8 @@ import type { Handle } from '@sveltejs/kit';
 import { recordVisit } from '$lib/server/analytics';
 import { getConfig } from '$lib/server/config';
 import { getHawanamaSnapshot } from '$lib/server/hawanama';
+import { getClientIp, isHttpsRequest } from '$lib/server/ip';
 import { renderPageMarkdown } from '$lib/server/markdown';
-
-function safeClientIp(event: Parameters<Handle>[0]['event']): string {
-	const forwarded =
-		event.request.headers.get('cf-connecting-ip') ||
-		event.request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-	if (forwarded) return forwarded;
-	try {
-		return event.getClientAddress();
-	} catch {
-		return 'local';
-	}
-}
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const isRootGet = event.url.pathname === '/' && event.request.method === 'GET';
@@ -24,7 +13,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		recordVisit({
 			url: event.url,
 			headers: event.request.headers,
-			ip: safeClientIp(event),
+			ip: getClientIp(event),
 			forceKind: 'markdown'
 		});
 		const hawanama = await getHawanamaSnapshot();
@@ -32,7 +21,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 			headers: {
 				'content-type': 'text/markdown; charset=utf-8',
 				'x-hawanama-inspect':
-					'Open DevTools console -> await hawanama.inspect() | https://github.com/PakAirQuality/help-us'
+					'Open DevTools console -> await hawanama.inspect() | https://github.com/PakAirQuality/help-us',
+				'x-content-type-options': 'nosniff'
 			}
 		});
 	}
@@ -47,7 +37,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		recordVisit({
 			url: event.url,
 			headers: event.request.headers,
-			ip: safeClientIp(event)
+			ip: getClientIp(event)
 		});
 	}
 
@@ -58,6 +48,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 	);
 	response.headers.set('X-Markdown-Alternate', '/index.md');
 	response.headers.set('X-Content-Type-Options', 'nosniff');
+	response.headers.set('X-Frame-Options', 'SAMEORIGIN');
 	response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+	response.headers.set(
+		'Permissions-Policy',
+		'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
+	);
+	if (isHttpsRequest(event.url, event.request.headers)) {
+		response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+	}
 	return response;
 };

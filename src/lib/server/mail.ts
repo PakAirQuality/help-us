@@ -7,24 +7,33 @@ export interface MailMessage {
 	text: string;
 }
 
+function stripHeaderCrLf(raw: string): string {
+	return raw.replace(/[\r\n]+/g, ' ').trim();
+}
+
 function parseFrom(raw: string): { name: string; email: string } {
-	const match = raw.match(/^(.*?)<([^>]+)>$/);
+	const clean = stripHeaderCrLf(raw);
+	const match = clean.match(/^(.*?)<([^>]+)>$/);
 	if (match) {
 		return {
 			name: match[1].trim().replace(/^"|"$/g, '') || 'PAQI / Hawanama',
 			email: match[2].trim()
 		};
 	}
-	return { name: 'PAQI / Hawanama', email: raw.trim() };
+	return { name: 'PAQI / Hawanama', email: clean };
 }
 
 export async function sendMail(msg: MailMessage): Promise<{ transport: 'brevo' | 'smtp' | 'console' }> {
 	const cfg = getConfig();
+	const safeTo = stripHeaderCrLf(msg.to);
+	const safeSubject = stripHeaderCrLf(msg.subject).slice(0, 200);
+	const safeFrom = stripHeaderCrLf(cfg.mailFrom);
 
 	if (cfg.brevoApiKey) {
-		const sender = parseFrom(cfg.mailFrom);
+		const sender = parseFrom(safeFrom);
 		const res = await fetch('https://api.brevo.com/v3/smtp/email', {
 			method: 'POST',
+			signal: AbortSignal.timeout(8000),
 			headers: {
 				'api-key': cfg.brevoApiKey,
 				'content-type': 'application/json',
@@ -32,8 +41,8 @@ export async function sendMail(msg: MailMessage): Promise<{ transport: 'brevo' |
 			},
 			body: JSON.stringify({
 				sender,
-				to: [{ email: msg.to }],
-				subject: msg.subject,
+				to: [{ email: safeTo }],
+				subject: safeSubject,
 				textContent: msg.text
 			})
 		});
@@ -55,9 +64,9 @@ export async function sendMail(msg: MailMessage): Promise<{ transport: 'brevo' |
 			}
 		});
 		await transporter.sendMail({
-			from: cfg.mailFrom,
-			to: msg.to,
-			subject: msg.subject,
+			from: safeFrom,
+			to: safeTo,
+			subject: safeSubject,
 			text: msg.text
 		});
 		return { transport: 'smtp' };
@@ -66,8 +75,8 @@ export async function sendMail(msg: MailMessage): Promise<{ transport: 'brevo' |
 	// Clean local/dev console fallback — zero external email account required to run locally
 	console.log(
 		`\n┌─ [help-us mail → console fallback] ──────────────────────────────\n` +
-			`│ To:      ${msg.to}\n` +
-			`│ Subject: ${msg.subject}\n` +
+			`│ To:      ${safeTo}\n` +
+			`│ Subject: ${safeSubject}\n` +
 			`├──────────────────────────────────────────────────────────────────\n` +
 			msg.text
 				.split('\n')

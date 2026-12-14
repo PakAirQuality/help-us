@@ -366,41 +366,6 @@ export function saveStep3Draft(params: {
 	return Number(res.changes) > 0;
 }
 
-export function createStep1Candidate(params: {
-	links: SubmittedLink[];
-	score: number;
-	feedback: string;
-	internalNotes: string;
-	inspectedDevtools: boolean;
-	clearedSky: boolean;
-	openedNotes: boolean;
-	foundDeckEgg?: boolean;
-}): string {
-	const db = getDb();
-	const id = mintId();
-	const now = new Date().toISOString();
-	db.prepare(
-		`INSERT INTO candidates (
-			id, created_at, updated_at, status, links_json,
-			step1_score, step1_feedback, step1_internal_notes,
-			inspected_devtools, cleared_sky, opened_notes, found_deck_egg
-		) VALUES (?, ?, ?, 'STEP1_PASSED', ?, ?, ?, ?, ?, ?, ?, ?)`
-	).run(
-		id,
-		now,
-		now,
-		JSON.stringify(params.links),
-		params.score,
-		params.feedback,
-		params.internalNotes,
-		params.inspectedDevtools ? 1 : 0,
-		params.clearedSky ? 1 : 0,
-		params.openedNotes ? 1 : 0,
-		params.foundDeckEgg ? 1 : 0
-	);
-	return id;
-}
-
 export function saveStep2Submission(params: {
 	id: string;
 	name?: string | null;

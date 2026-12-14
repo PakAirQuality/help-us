@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import type { PoolStage } from '$lib/server/db';
+	import { safeExternalHttpUrl } from '$lib/url';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -914,16 +915,18 @@
 									{#if c.email}
 										<div class="text-[11px]" style="color: var(--muted);">{c.email}</div>
 									{/if}
-									{#if c.github_url}
+									{#if safeExternalHttpUrl(c.github_url)}
 										<a
-											href={c.github_url}
+											href={safeExternalHttpUrl(c.github_url)}
 											target="_blank"
-											rel="noopener"
+											rel="noopener noreferrer"
 											class="text-[11px] underline"
 											style="color: var(--accent);"
 										>
-											{c.github_url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 38)} ↗
+											{c.github_url!.replace(/^https?:\/\/(www\.)?/, '').slice(0, 38)} ↗
 										</a>
+									{:else if c.github_url}
+										<span class="text-[11px]" style="color: var(--dim);">{c.github_url}</span>
 									{/if}
 								</td>
 								<td class="px-3 py-2.5 text-[11px]" style="color: var(--muted);">
@@ -1078,16 +1081,18 @@
 									class="mono mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]"
 									style="color: var(--muted);"
 								>
-									{#if c.github_url}
+									{#if safeExternalHttpUrl(c.github_url)}
 										<a
-											href={c.github_url}
+											href={safeExternalHttpUrl(c.github_url)}
 											target="_blank"
-											rel="noopener"
+											rel="noopener noreferrer"
 											class="underline"
 											style="color: var(--accent);"
 										>
 											{c.github_url} ↗
 										</a>
+									{:else if c.github_url}
+										<span style="color: var(--dim);">{c.github_url}</span>
 									{/if}
 									{#if c.repo_ref}
 										<span>· ref: {c.repo_ref}</span>
@@ -1185,10 +1190,12 @@
 								<ul class="space-y-1.5">
 									{#each c.links as l}
 										{#if l.url}
+											{@const safeLinkHref = safeExternalHttpUrl(l.normalizedUrl || l.url)}
+											{@const safeImgSrc = safeExternalHttpUrl(l.image, 1200)}
 											<li class="flex items-start gap-2.5">
-												{#if l.image}
+												{#if safeImgSrc}
 													<img
-														src={l.image}
+														src={safeImgSrc}
 														alt=""
 														loading="lazy"
 														referrerpolicy="no-referrer"
@@ -1199,14 +1206,18 @@
 													<span class="mono mt-0.5 shrink-0" style="color: var(--accent);">→</span>
 												{/if}
 												<div class="min-w-0">
-													<a
-														href={l.normalizedUrl || l.url}
-														target="_blank"
-														rel="noopener"
-														class="underline"
-													>
-														{l.title || l.url}
-													</a>
+													{#if safeLinkHref}
+														<a
+															href={safeLinkHref}
+															target="_blank"
+															rel="noopener noreferrer"
+															class="underline"
+														>
+															{l.title || l.url}
+														</a>
+													{:else}
+														<span style="color: var(--muted);">{l.title || l.url}</span>
+													{/if}
 													{#if l.why}
 														<span style="color: var(--muted);"> — “{l.why}”</span>
 													{/if}

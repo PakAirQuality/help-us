@@ -1,5 +1,5 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { unlink, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { json } from '@sveltejs/kit';
 import { getConfig } from '$lib/server/config';
 import { mintId, verifyToken } from '$lib/server/crypto';
@@ -11,11 +11,14 @@ import {
 	getUploadsDir,
 	saveFollowupReply
 } from '$lib/server/db';
+import { getClientIp } from '$lib/server/ip';
 import { sendMail } from '$lib/server/mail';
 import { checkRateLimit } from '$lib/server/ratelimit';
+import { safeExternalHttpUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
 
 const MAX_CV_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_MULTIPART_BYTES = 6 * 1024 * 1024; // 5 MB PDF + form fields
 
 function countWords(text: string): number {
 	const trimmed = text.trim();
@@ -23,22 +26,31 @@ function countWords(text: string): number {
 	return trimmed.split(/\s+/).length;
 }
 
-function validateAndStorePdf(candidateId: string, buf: Buffer): string | null {
+async function validateAndStorePdf(
+	candidateId: string,
+	buf: Buffer,
+	previousFilename?: string | null
+): Promise<string | null> {
 	if (buf.subarray(0, 5).toString('ascii') !== '%PDF-') {
 		return null;
 	}
-	const safeStoredName = `${candidateId}_${mintId().slice(0, 8)}.pdf`;
-	writeFileSync(join(getUploadsDir(), safeStoredName), buf);
+	const cleanId = basename(candidateId).replace(/[^a-zA-Z0-9_-]/g, '');
+	const safeStoredName = `${cleanId}_${mintId().slice(0, 8)}.pdf`;
+	const uploadsDir = getUploadsDir();
+	await writeFile(join(uploadsDir, safeStoredName), buf, { mode: 0o600 });
+	if (previousFilename && previousFilename !== safeStoredName) {
+		await unlink(join(uploadsDir, basename(previousFilename))).catch(() => {});
+	}
 	return safeStoredName;
 }
 
-export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
-	let ip = 'local';
-	try {
-		ip = getClientAddress();
-	} catch {
-		// Ignore when unavailable in tests
+export const POST: RequestHandler = async (event) => {
+	const { request, cookies } = event;
+	if (Number(request.headers.get('content-length') || 0) > MAX_MULTIPART_BYTES) {
+		return json({ error: 'Upload exceeds the 5 MB PDF limit.' }, { status: 413 });
 	}
+
+	const ip = getClientIp(event);
 	const rl = checkRateLimit(`step3:${ip}`, 12, 60 * 60 * 1000);
 	if (!rl.allowed) {
 		return json(
@@ -124,7 +136,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 		}
 
 		const buf = Buffer.from(await cvEntry.arrayBuffer());
-		const safeStoredName = validateAndStorePdf(candidate.id, buf);
+		const safeStoredName = await validateAndStorePdf(candidate.id, buf, candidate.cv_filename);
 		if (!safeStoredName) {
 			return json({ error: 'Uploaded file must be a valid PDF document.' }, { status: 400 });
 		}
@@ -189,7 +201,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	const email = String(form.get('email') || '')
 		.trim()
 		.toLowerCase();
-	const githubUrl = String(form.get('github_url') || '').trim();
+	const githubUrlRaw = String(form.get('github_url') || '').trim();
 	const repoRefRaw = String(form.get('repo_ref') || '').trim();
 	const repoRef = repoRefRaw ? repoRefRaw.slice(0, 300) : null;
 	const openedNotes = String(form.get('opened_notes') || '') === 'true';
@@ -197,13 +209,11 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	if (!name || name.length > 120) {
 		return json({ error: 'Enter your name.' }, { status: 400 });
 	}
-	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+	if (email.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
 		return json({ error: 'Enter a valid email address so our team can reach you.' }, { status: 400 });
 	}
-	try {
-		const u = new URL(githubUrl);
-		if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('protocol');
-	} catch {
+	const githubUrl = safeExternalHttpUrl(githubUrlRaw, 400);
+	if (!githubUrl) {
 		return json(
 			{ error: 'Enter a valid GitHub, portfolio, or published work URL (include https://).' },
 			{ status: 400 }
@@ -233,7 +243,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	}
 
 	const buf = Buffer.from(await cvEntry.arrayBuffer());
-	const safeStoredName = validateAndStorePdf(existing.id, buf);
+	const safeStoredName = await validateAndStorePdf(existing.id, buf, existing.cv_filename);
 	if (!safeStoredName) {
 		return json({ error: 'Uploaded file must be a valid PDF document.' }, { status: 400 });
 	}

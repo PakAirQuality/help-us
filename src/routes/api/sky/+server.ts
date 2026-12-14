@@ -1,8 +1,9 @@
 import { json } from '@sveltejs/kit';
 import { signToken } from '$lib/server/crypto';
+import { isHttpsRequest } from '$lib/server/ip';
 import type { RequestHandler } from './$types';
 
-export const POST: RequestHandler = async ({ cookies }) => {
+export const POST: RequestHandler = async ({ cookies, url, request }) => {
 	const token = signToken({
 		kind: 'sky',
 		exp: Date.now() + 30 * 24 * 60 * 60 * 1000
@@ -11,6 +12,7 @@ export const POST: RequestHandler = async ({ cookies }) => {
 	cookies.set('hw_sky', token, {
 		path: '/',
 		httpOnly: true,
+		secure: isHttpsRequest(url, request.headers),
 		sameSite: 'lax',
 		maxAge: 30 * 24 * 60 * 60
 	});

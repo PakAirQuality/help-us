@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { LayoutGrid, Maximize2, Minimize2, Moon, StickyNote, Sun } from '@lucide/svelte';
+	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+	import Maximize2 from '@lucide/svelte/icons/maximize-2';
+	import Minimize2 from '@lucide/svelte/icons/minimize-2';
+	import Moon from '@lucide/svelte/icons/moon';
+	import StickyNote from '@lucide/svelte/icons/sticky-note';
+	import Sun from '@lucide/svelte/icons/sun';
 	import { bandForPm25 } from '$lib/aqi';
 	import type { HawanamaLiveSnapshot } from '$lib/server/hawanama';
 	import BlockWave from './BlockWave.svelte';

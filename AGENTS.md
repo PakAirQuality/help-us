@@ -13,9 +13,10 @@ SvelteKit + Tailwind CSS v4 + `node:sqlite` + `@google/genai` (`@sveltejs/adapte
 ## Layout
 
 - `src/lib/aqi.ts` — PM2.5 bands, US EPA AQI breakpoints (unclamped), WHO multiples.
+- `src/lib/url.ts` — Shared `http(s)` URL validation helper neutralizing `javascript:` / `data:` / credentialed URIs.
 - `src/lib/links.ts` — Verified PAQI references, workflow/craft reading list (`khalido.dev` + `kotools`), and priority-ordered admired organisations (`OWID`, `Climate TRACE`, `Lauri Myllyvirta & CREA`, `IIASA`, `WashU ACAG`, `CAMS`, `Carbon Brief`, `EPIC AQLI`, `State of Global Air`, `OpenAQ`, `ICIMOD`, `AirQo`).
 - `src/lib/components/` — `SlideDeck.svelte`, `BlockWave.svelte`, `ExponentialCharts.svelte`, `ApplicationProgress.svelte`, `LinkPreviewCard.svelte`, `XkcdPopover.svelte`, `Confetti.svelte`.
-- `src/lib/server/` — `analytics.ts`, `config.ts`, `crypto.ts`, `db.ts`, `eval.ts`, `hawanama.ts`, `mail.ts`, `markdown.ts`, `ratelimit.ts`, `urlcheck.ts`.
+- `src/lib/server/` — `analytics.ts`, `config.ts`, `crypto.ts`, `db.ts`, `eval.ts`, `hawanama.ts`, `ip.ts`, `mail.ts`, `markdown.ts`, `ratelimit.ts`, `urlcheck.ts`.
 - `src/routes/admin/` — Token-gated human review queue, candidate pool, and built-in zero-dependency visitor/funnel analytics (`/admin`).
 
 ## Rebuild Verification Protocol
