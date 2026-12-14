@@ -15,7 +15,7 @@ Every entry is auto-saved continuously to `localStorage` and synced via `POST /a
 ## Stack
 
 - **Frontend:** Svelte 5 (runes) + SvelteKit + Tailwind CSS v4 (`JetBrains Mono Variable`, `khalido.dev` One Dark `#1b1f27` / Warm Paper `#fafaf7` tokens), an interactive `2016 → 2026` block sine-wave visualizer (`BlockWave.svelte`), `2011 → 2026` exponential shift charts (`ExponentialCharts.svelte`), inline OpenGraph social link cards (`LinkPreviewCard.svelte`), xkcd popover (`XkcdPopover.svelte`), and a keyboard-navigable 8-slide narrative deck (`←/→`, `G`, `N`, `T`, `F`).
-- **Storage:** Node.js built-in `node:sqlite` (`DatabaseSync`, WAL mode — zero native C++ addon compilation) + local `DATA_DIR` (`./data/help-us.db` and `./data/uploads/`).
+- **Storage & Zero-Dependency Telemetry:** Node.js built-in `node:sqlite` (`DatabaseSync`, WAL mode — zero native C++ addon compilation) + local `DATA_DIR` (`./data/help-us.db` and `./data/uploads/`). Includes a built-in, privacy-first visitor and funnel tracker (`src/lib/server/analytics.ts`) using daily-rotating salted hashes (`node:crypto`, zero cookies or external scripts, raw IPs never stored) and automatic `CF-IPCountry` / `CF-IPCity` geo attribution behind Cloudflare.
 - **Evaluators:** `@google/genai` Interactions API (`gemini-4-hydrogen`, structured JSON `response_format`, prompt-injection isolated). Falls back to deterministic URL and specificity checks when `GEMINI_API_KEY` is unset so local development works out of the box.
 
 ## Running locally
@@ -34,7 +34,9 @@ Single-command rebuild verification (runs typecheck with `--fail-on-warnings`, i
 npm run verify
 ```
 
-## Docker
+## Docker & Production Deployment
+
+Because the app uses `node:sqlite` (WAL mode) and stores uploaded PDF resumes under `DATA_DIR=/data`, run the container on a host with a persistent `/data` volume (Fly.io, Railway, or a Linux VPS) behind **Cloudflare DNS (proxied)** + **Cloudflare Zero Trust Access** on `/admin*` and `/api/admin*`:
 
 ```bash
 docker build -t paqi-help-us .

@@ -41,6 +41,34 @@
 	let inlinePdfOpen = $state<Record<string, boolean>>({});
 	let expandedInTable = $state<Record<string, boolean>>({});
 
+	// Visitor & funnel analytics panel state
+	let showAnalytics = $state(true);
+
+	const regionNames =
+		typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
+			? new Intl.DisplayNames(['en'], { type: 'region' })
+			: null;
+
+	function formatLocation(country: string, city: string | null): string {
+		if (!country || country === 'UNPROXIED') {
+			return city ? `${city} · local/unproxied` : 'local / unproxied';
+		}
+		let countryLabel = country;
+		try {
+			countryLabel = regionNames?.of(country) || country;
+		} catch {
+			countryLabel = country;
+		}
+		return city ? `${countryLabel} · ${city}` : `${countryLabel} (${country})`;
+	}
+
+	function fmtPct(part: number, whole: number): string {
+		if (!whole || whole <= 0) return '—';
+		const pct = (part / whole) * 100;
+		if (pct > 0 && pct < 1) return '<1%';
+		return `${Math.round(pct)}%`;
+	}
+
 	// Manual "+ add to pool" drawer state
 	let showManualForm = $state(false);
 	let manualBusy = $state(false);
@@ -394,7 +422,7 @@
 		</form>
 	{:else}
 		<!-- Summary metrics strip -->
-		<div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+		<div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
 			<div class="ascii-callout py-2.5">
 				<div class="text-[11px]" style="color: var(--dim);">total in pool</div>
 				<div class="mt-0.5 text-xl font-bold" style="color: var(--heading);">
@@ -420,6 +448,250 @@
 				</div>
 			</div>
 		</div>
+
+		<!-- Built-in zero-dependency visitor & funnel telemetry -->
+		{#if data.analytics}
+			{@const a = data.analytics}
+			{@const maxDailyViews = Math.max(1, ...a.daily14d.map((d) => d.views))}
+			{@const maxSourceUniques = Math.max(1, ...a.topSources.map((s) => s.uniques))}
+			{@const maxGeoUniques = Math.max(1, ...a.topLocations.map((g) => g.uniques))}
+			<section class="ascii-callout mb-5 space-y-3.5 text-xs">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<div class="flex flex-wrap items-center gap-2">
+						<span class="mono font-semibold" style="color: var(--accent);">
+							┌─ visitor &amp; funnel telemetry
+						</span>
+						<span class="mono text-[11px]" style="color: var(--dim);">
+							zero external scripts · daily salted hash · raw IPs never stored
+						</span>
+					</div>
+					<div class="mono flex flex-wrap items-center gap-3 text-[11px]">
+						<span style="color: var(--muted);">
+							today <strong style="color: var(--heading);">{a.totals.todayUniques}</strong> uniq ({a.totals.todayViews}
+							views) · 7d <strong style="color: var(--heading);">{a.totals.last7dUniques}</strong> ·
+							all-time <strong style="color: var(--heading);">{a.totals.allTimeUniques}</strong>
+							{#if a.totals.markdownAndAgentReads > 0}
+								· .md <strong style="color: var(--accent);">{a.totals.markdownAndAgentReads}</strong>
+							{/if}
+						</span>
+						<button
+							type="button"
+							onclick={() => (showAnalytics = !showAnalytics)}
+							class="cursor-pointer underline"
+							style="color: var(--accent);"
+						>
+							{showAnalytics ? 'collapse ↑' : 'expand ↓'}
+						</button>
+					</div>
+				</div>
+
+				{#if showAnalytics}
+					<!-- End-to-end conversion funnel -->
+					<div
+						class="grid grid-cols-2 gap-2 border-t pt-3 sm:grid-cols-5"
+						style="border-color: var(--border);"
+					>
+						<div class="rounded border px-2.5 py-2" style="border-color: var(--border); background: var(--bg);">
+							<div class="mono text-[10px]" style="color: var(--dim);">00 · unique visitors</div>
+							<div class="mono mt-0.5 text-base font-bold" style="color: var(--heading);">
+								{a.funnel.uniqueVisitors}
+							</div>
+							<div class="mono text-[10px]" style="color: var(--muted);">
+								{a.totals.allTimeViews} page views
+							</div>
+						</div>
+
+						<div class="rounded border px-2.5 py-2" style="border-color: var(--border); background: var(--bg);">
+							<div class="mono text-[10px]" style="color: var(--dim);">01 · started links</div>
+							<div class="mono mt-0.5 text-base font-bold" style="color: var(--heading);">
+								{a.funnel.step1Attempted}
+							</div>
+							<div class="mono text-[10px]" style="color: var(--muted);">
+								{fmtPct(a.funnel.step1Attempted, a.funnel.uniqueVisitors)} of visitors
+							</div>
+						</div>
+
+						<div class="rounded border px-2.5 py-2" style="border-color: var(--border); background: var(--bg);">
+							<div class="mono text-[10px]" style="color: var(--dim);">01 · passed links</div>
+							<div class="mono mt-0.5 text-base font-bold" style="color: var(--accent);">
+								{a.funnel.step1Passed}
+							</div>
+							<div class="mono text-[10px]" style="color: var(--muted);">
+								{fmtPct(a.funnel.step1Passed, a.funnel.step1Attempted)} of started
+							</div>
+						</div>
+
+						<div class="rounded border px-2.5 py-2" style="border-color: var(--border); background: var(--bg);">
+							<div class="mono text-[10px]" style="color: var(--dim);">02 · proposal saved</div>
+							<div class="mono mt-0.5 text-base font-bold" style="color: var(--warn);">
+								{a.funnel.step2Saved}
+							</div>
+							<div class="mono text-[10px]" style="color: var(--muted);">
+								{fmtPct(a.funnel.step2Saved, a.funnel.step1Passed)} of step 01
+							</div>
+						</div>
+
+						<div class="rounded border px-2.5 py-2" style="border-color: var(--border); background: var(--bg);">
+							<div class="mono text-[10px]" style="color: var(--dim);">03 · completed + CV</div>
+							<div class="mono mt-0.5 text-base font-bold" style="color: var(--success);">
+								{a.funnel.completedWithCv}
+							</div>
+							<div class="mono text-[10px]" style="color: var(--muted);">
+								{fmtPct(a.funnel.completedWithCv, a.funnel.uniqueVisitors)} end-to-end
+							</div>
+						</div>
+					</div>
+
+					<!-- 14-day daily traffic bar strip (UTC) -->
+					<div
+						class="rounded border px-3 py-2.5"
+						style="border-color: var(--border); background: var(--bg);"
+					>
+						<div class="mono mb-2 flex items-center justify-between text-[11px]">
+							<span style="color: var(--muted);">last 14 days (UTC · unique visitors vs total views)</span>
+							<span style="color: var(--dim);">
+								7d: {a.totals.last7dUniques} uniq / {a.totals.last7dViews} views
+							</span>
+						</div>
+						<div
+							class="grid items-end gap-1.5"
+							style="height: 54px; grid-template-columns: repeat(14, minmax(0, 1fr));"
+						>
+							{#each a.daily14d as pt (pt.day)}
+								{@const viewPct = pt.views > 0 ? Math.max(10, Math.round((pt.views / maxDailyViews) * 100)) : 4}
+								{@const uniqPct = pt.uniques > 0 ? Math.max(10, Math.round((pt.uniques / maxDailyViews) * 100)) : 0}
+								<div
+									class="flex h-full flex-col items-center justify-end"
+									title="{pt.day}: {pt.uniques} unique / {pt.views} views{pt.markdownViews ? ` (+${pt.markdownViews} .md)` : ''}"
+								>
+									<div
+										class="relative w-full rounded-t"
+										style="height: {viewPct}%; background: {pt.views > 0 ? 'var(--surface-2)' : 'var(--border)'};"
+									>
+										{#if uniqPct > 0}
+											<div
+												class="absolute inset-x-0 bottom-0 rounded-t"
+												style="height: {Math.min(100, Math.round((uniqPct / viewPct) * 100))}%; background: var(--accent);"
+											></div>
+										{/if}
+									</div>
+								</div>
+							{/each}
+						</div>
+						<div class="mono mt-1 flex justify-between text-[10px]" style="color: var(--dim);">
+							<span>{a.daily14d[0]?.day.slice(5)}</span>
+							<span>{a.daily14d[Math.floor(a.daily14d.length / 2)]?.day.slice(5)}</span>
+							<span>{a.daily14d[a.daily14d.length - 1]?.day.slice(5)} (today)</span>
+						</div>
+					</div>
+
+					<!-- Sources, Geography & Devices -->
+					<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+						<!-- Where from -->
+						<div
+							class="rounded border p-2.5"
+							style="border-color: var(--border); background: var(--bg);"
+						>
+							<div class="mono mb-2 text-[11px] font-semibold" style="color: var(--heading);">
+								where from (referrers &amp; ?ref=)
+							</div>
+							{#if a.topSources.length === 0}
+								<div class="mono text-[11px]" style="color: var(--dim);">no visits recorded yet</div>
+							{:else}
+								<ul class="space-y-1.5">
+									{#each a.topSources as src (src.label)}
+										<li class="mono text-[11px]">
+											<div class="flex items-center justify-between gap-2">
+												<span class="truncate" style="color: var(--text);">{src.label}</span>
+												<span class="shrink-0" style="color: var(--muted);">
+													<strong style="color: var(--heading);">{src.uniques}</strong>
+													<span style="color: var(--dim);">({src.views})</span>
+												</span>
+											</div>
+											<div class="mt-0.5 h-1 w-full rounded" style="background: var(--surface-2);">
+												<div
+													class="h-1 rounded"
+													style="width: {Math.max(4, Math.round((src.uniques / maxSourceUniques) * 100))}%; background: var(--accent);"
+												></div>
+											</div>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+							<div class="mono mt-2.5 border-t pt-1.5 text-[10px]" style="border-color: var(--border); color: var(--dim);">
+								tip: share <code>/?ref=x</code> or <code>/?ref=linkedin</code> to tag posts
+							</div>
+						</div>
+
+						<!-- Locations -->
+						<div
+							class="rounded border p-2.5"
+							style="border-color: var(--border); background: var(--bg);"
+						>
+							<div class="mono mb-2 text-[11px] font-semibold" style="color: var(--heading);">
+								locations (country · city)
+							</div>
+							{#if a.topLocations.length === 0}
+								<div class="mono text-[11px]" style="color: var(--dim);">no visits recorded yet</div>
+							{:else}
+								<ul class="space-y-1.5">
+									{#each a.topLocations as loc (`${loc.country}:${loc.city || ''}`)}
+										<li class="mono text-[11px]">
+											<div class="flex items-center justify-between gap-2">
+												<span class="truncate" style="color: var(--text);">
+													{formatLocation(loc.country, loc.city)}
+												</span>
+												<span class="shrink-0" style="color: var(--muted);">
+													<strong style="color: var(--heading);">{loc.uniques}</strong>
+													<span style="color: var(--dim);">({loc.views})</span>
+												</span>
+											</div>
+											<div class="mt-0.5 h-1 w-full rounded" style="background: var(--surface-2);">
+												<div
+													class="h-1 rounded"
+													style="width: {Math.max(4, Math.round((loc.uniques / maxGeoUniques) * 100))}%; background: var(--success);"
+												></div>
+											</div>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+							<div class="mono mt-2.5 border-t pt-1.5 text-[10px]" style="border-color: var(--border); color: var(--dim);">
+								reads <code>CF-IPCountry</code> / <code>CF-IPCity</code> automatically behind Cloudflare
+							</div>
+						</div>
+
+						<!-- Devices & formats -->
+						<div
+							class="rounded border p-2.5"
+							style="border-color: var(--border); background: var(--bg);"
+						>
+							<div class="mono mb-2 text-[11px] font-semibold" style="color: var(--heading);">
+								devices &amp; formats
+							</div>
+							{#if a.devices.length === 0}
+								<div class="mono text-[11px]" style="color: var(--dim);">no visits recorded yet</div>
+							{:else}
+								<ul class="space-y-1.5">
+									{#each a.devices as dev (dev.label)}
+										<li class="mono flex items-center justify-between gap-2 text-[11px]">
+											<span style="color: var(--text);">{dev.label}</span>
+											<span style="color: var(--muted);">
+												<strong style="color: var(--heading);">{dev.uniques}</strong> uniq
+												<span style="color: var(--dim);">({dev.views} hits)</span>
+											</span>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+							<div class="mono mt-2.5 border-t pt-1.5 text-[10px]" style="border-color: var(--border); color: var(--dim);">
+								separates browser visits from <code>/index.md</code> &amp; crawler traffic
+							</div>
+						</div>
+					</div>
+				{/if}
+			</section>
+		{/if}
 
 		<!-- Manual "+ add candidate to pool" drawer -->
 		{#if showManualForm}

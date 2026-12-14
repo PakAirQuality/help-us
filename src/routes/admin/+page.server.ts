@@ -1,3 +1,4 @@
+import { getAnalyticsSnapshot } from '$lib/server/analytics';
 import { getConfig } from '$lib/server/config';
 import { verifyToken } from '$lib/server/crypto';
 import {
@@ -30,6 +31,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 		return {
 			authenticated: false,
 			siteUrl: getConfig().publicSiteUrl,
+			analytics: null,
 			candidates: [],
 			inProgress: []
 		};
@@ -39,6 +41,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	return {
 		authenticated: true,
 		siteUrl: cfg.publicSiteUrl,
+		analytics: getAnalyticsSnapshot(),
 		candidates: hydrateRows(listAdminCandidates(), cfg.publicSiteUrl),
 		inProgress: hydrateRows(listInProgressCandidates(), cfg.publicSiteUrl)
 	};

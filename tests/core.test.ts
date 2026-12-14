@@ -3,6 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bandForPm25, pm25ToAqi, whoMultiple } from '../src/lib/aqi';
+import {
+	computeDailyVisitorHash,
+	extractGeoFromHeaders,
+	extractTrafficSource,
+	getAnalyticsSnapshot,
+	recordVisit
+} from '../src/lib/server/analytics';
 import { signToken, verifyToken } from '../src/lib/server/crypto';
 import { ADMIRED_ORGS, CRAFT_REFERENCES } from '../src/lib/links';
 import {
@@ -347,5 +354,110 @@ describe('markdown brief (/index.md & /llms.txt)', () => {
 		expect(refsAndBelow).toContain('ICIMOD');
 
 		expect(md).not.toMatch(/[^\s|]—|—[^\s|]/);
+	});
+});
+
+describe('zero-dependency privacy-first visitor & funnel analytics', () => {
+	let tempDir = '';
+
+	beforeAll(() => {
+		tempDir = mkdtempSync(join(tmpdir(), 'paqi-analytics-test-'));
+		process.env.DATA_DIR = tempDir;
+	});
+
+	afterAll(() => {
+		if (tempDir) rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	it('rotates salted visitor hashes daily, attributes sources & Cloudflare geo, and separates bots/.md', () => {
+		const hDay1 = computeDailyVisitorHash('203.0.113.42', 'Mozilla/5.0', '2026-12-14', 'sec');
+		const hDay1Repeat = computeDailyVisitorHash('203.0.113.42', 'Mozilla/5.0', '2026-12-14', 'sec');
+		const hDay2 = computeDailyVisitorHash('203.0.113.42', 'Mozilla/5.0', '2026-12-15', 'sec');
+		expect(hDay1).toBe(hDay1Repeat);
+		expect(hDay1).not.toBe(hDay2);
+		expect(hDay1).not.toContain('203.0.113');
+
+		// Source attribution (?ref=, t.co -> x.com, self -> direct)
+		expect(
+			extractTrafficSource(new URL('https://join.hawanama.org/?ref=X'), 'https://google.com/')
+		).toBe('ref:x');
+		expect(
+			extractTrafficSource(new URL('https://join.hawanama.org/'), 'https://t.co/abc123')
+		).toBe('x.com');
+		expect(
+			extractTrafficSource(
+				new URL('https://join.hawanama.org/'),
+				'https://join.hawanama.org/?ticket=123'
+			)
+		).toBe('direct');
+
+		// Geo extraction (Cloudflare headers + sentinel filtering)
+		expect(
+			extractGeoFromHeaders(
+				new Headers({ 'cf-ipcountry': 'pk', 'cf-ipcity': 'Lahore' })
+			)
+		).toEqual({ country: 'PK', city: 'Lahore' });
+		expect(extractGeoFromHeaders(new Headers({ 'cf-ipcountry': 'XX' }))).toEqual({
+			country: null,
+			city: null
+		});
+
+		// 1. Desktop visitor from Lahore via X (plus immediate reload ignored by 60s cooldown)
+		const lahoreHeaders = new Headers({
+			'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36',
+			referer: 'https://t.co/paqi',
+			'cf-ipcountry': 'PK',
+			'cf-ipcity': 'Lahore'
+		});
+		recordVisit({
+			url: new URL('https://join.hawanama.org/'),
+			headers: lahoreHeaders,
+			ip: '203.0.113.10'
+		});
+		recordVisit({
+			url: new URL('https://join.hawanama.org/'),
+			headers: lahoreHeaders,
+			ip: '203.0.113.10'
+		});
+
+		// 2. Mobile visitor from London via ?ref=linkedin
+		recordVisit({
+			url: new URL('https://join.hawanama.org/?ref=linkedin'),
+			headers: new Headers({
+				'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
+				'cf-ipcountry': 'GB',
+				'cf-ipcity': 'London'
+			}),
+			ip: '198.51.100.22'
+		});
+
+		// 3. Markdown brief fetch (/index.md) and crawler bot (excluded from human page totals)
+		recordVisit({
+			url: new URL('https://join.hawanama.org/index.md'),
+			headers: new Headers({ 'user-agent': 'Claude-User/1.0' }),
+			ip: '198.51.100.99',
+			forceKind: 'markdown'
+		});
+		recordVisit({
+			url: new URL('https://join.hawanama.org/'),
+			headers: new Headers({ 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)' }),
+			ip: '66.249.66.1'
+		});
+
+		const snap = getAnalyticsSnapshot();
+		expect(snap.totals.allTimeUniques).toBe(2);
+		expect(snap.totals.allTimeViews).toBe(2);
+		expect(snap.totals.todayUniques).toBe(2);
+		expect(snap.totals.markdownAndAgentReads).toBe(1);
+		expect(snap.daily14d).toHaveLength(14);
+		expect(snap.topSources.map((s) => s.label)).toEqual(
+			expect.arrayContaining(['x.com', 'ref:linkedin'])
+		);
+		expect(snap.topLocations).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ country: 'PK', city: 'Lahore', uniques: 1 }),
+				expect.objectContaining({ country: 'GB', city: 'London', uniques: 1 })
+			])
+		);
 	});
 });
