@@ -1,7 +1,14 @@
 import { json } from '@sveltejs/kit';
 import { getConfig } from '$lib/server/config';
 import { signToken, verifyAdminSecret, verifyToken } from '$lib/server/crypto';
-import { approveCandidateForStep3, rejectCandidate } from '$lib/server/db';
+import {
+	approveCandidateForStep3,
+	createManualPoolCandidate,
+	POOL_STAGES,
+	rejectCandidate,
+	updateCandidatePoolMeta,
+	type PoolStage
+} from '$lib/server/db';
 import { sendMail } from '$lib/server/mail';
 import { checkRateLimit } from '$lib/server/ratelimit';
 import type { RequestHandler } from './$types';
@@ -66,9 +73,52 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
 		return json({ error: 'Unauthorized.' }, { status: 401 });
 	}
 
+	if (action === 'add_manual') {
+		const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
+		if (!name) {
+			return json({ error: 'Candidate name is required.' }, { status: 400 });
+		}
+		const rawStage = typeof body.pool_stage === 'string' ? (body.pool_stage as PoolStage) : 'FUTURE_POOL';
+		const created = createManualPoolCandidate({
+			name,
+			email: typeof body.email === 'string' ? body.email.trim().slice(0, 160) : null,
+			githubUrl: typeof body.github_url === 'string' ? body.github_url.trim().slice(0, 400) : null,
+			lens: typeof body.lens === 'string' ? body.lens.trim().slice(0, 60) : 'geospatial-ml',
+			poolStage: POOL_STAGES.includes(rawStage) ? rawStage : 'FUTURE_POOL',
+			problem: typeof body.problem === 'string' ? body.problem.trim().slice(0, 2500) : null,
+			whyAirPollution:
+				typeof body.why_air_pollution === 'string'
+					? body.why_air_pollution.trim().slice(0, 3500)
+					: null,
+			reviewerNotes:
+				typeof body.reviewer_notes === 'string'
+					? body.reviewer_notes.trim().slice(0, 2500)
+					: null
+		});
+		return json({ ok: true, id: created.id });
+	}
+
 	const candidateId = typeof body.id === 'string' ? body.id.trim() : '';
 	if (!candidateId) {
 		return json({ error: 'Missing candidate id.' }, { status: 400 });
+	}
+
+	if (action === 'update_pool') {
+		const rawStage =
+			typeof body.pool_stage === 'string' && POOL_STAGES.includes(body.pool_stage as PoolStage)
+				? (body.pool_stage as PoolStage)
+				: undefined;
+		const reviewerNotes =
+			typeof body.reviewer_notes === 'string' ? body.reviewer_notes.slice(0, 2500) : undefined;
+		const updated = updateCandidatePoolMeta({
+			id: candidateId,
+			poolStage: rawStage,
+			reviewerNotes
+		});
+		if (!updated) {
+			return json({ error: 'Candidate not found.' }, { status: 404 });
+		}
+		return json({ ok: true, pool_stage: updated.pool_stage, updated_at: updated.updated_at });
 	}
 
 	if (action === 'reject') {

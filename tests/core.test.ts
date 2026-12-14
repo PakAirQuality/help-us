@@ -4,15 +4,19 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bandForPm25, pm25ToAqi, whoMultiple } from '../src/lib/aqi';
 import { signToken, verifyToken } from '../src/lib/server/crypto';
+import { ADMIRED_ORGS, CRAFT_REFERENCES } from '../src/lib/links';
 import {
 	approveCandidateForStep3,
+	attachCandidateCv,
 	completeStep3Submission,
+	createManualPoolCandidate,
 	getCandidateByTicket,
 	listAdminCandidates,
 	listInProgressCandidates,
 	saveCandidateDraft,
 	saveStep2Submission,
 	saveStep3Draft,
+	updateCandidatePoolMeta,
 	upsertStep1Attempt
 } from '../src/lib/server/db';
 import { renderPageMarkdown } from '../src/lib/server/markdown';
@@ -240,6 +244,36 @@ describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
 		});
 		expect(completed?.status).toBe('COMPLETED');
 		expect(completed?.why_word_count).toBe(142);
+		expect(completed?.step2_at).toBeTruthy();
+
+		// 8. Candidate pool management over time (pool stage, reviewer notes, manual entry & CV attach)
+		const poolUpdated = updateCandidatePoolMeta({
+			id,
+			poolStage: 'FUTURE_POOL',
+			reviewerNotes: 'Finishes MSc in June — revisit for Sentinel-2 SLCP work.'
+		});
+		expect(poolUpdated?.pool_stage).toBe('FUTURE_POOL');
+		expect(poolUpdated?.reviewer_notes).toContain('Sentinel-2');
+
+		const manual = createManualPoolCandidate({
+			name: 'Bilal Hassan',
+			email: 'bilal@example.org',
+			githubUrl: 'https://github.com/bilal-example',
+			lens: 'visual-storytelling',
+			poolStage: 'SHORTLIST',
+			problem: 'Interactive Indo-Gangetic inversion visualisations.',
+			whyAirPollution: null,
+			reviewerNotes: 'Met at Lahore clean-air briefing.'
+		});
+		expect(manual.pool_stage).toBe('SHORTLIST');
+		const withCv = attachCandidateCv({
+			id: manual.id,
+			cvFilename: `${manual.id}_cv.pdf`,
+			cvOriginalName: 'bilal_portfolio.pdf',
+			cvSizeBytes: 120_000
+		});
+		expect(withCv?.cv_original_name).toBe('bilal_portfolio.pdf');
+		expect(listAdminCandidates()).toHaveLength(2);
 	});
 });
 
@@ -284,14 +318,30 @@ describe('markdown brief (/index.md & /llms.txt)', () => {
 		expect(bodyBeforeRefs.toLowerCase()).not.toContain('kotools');
 		expect(bodyBeforeRefs.toLowerCase()).not.toContain('khalid omar');
 
-		// References & Admired Orgs contain kotools, Landscape Report, AirQo, Lauri Myllyvirta, Carbon Brief
-		expect(refsAndBelow).toContain('kotools');
+		// Admired orgs priority ordering: OWID -> Climate TRACE -> Lauri Myllyvirta & CREA -> ...
+		expect(ADMIRED_ORGS[0]?.title).toBe('Our World in Data');
+		expect(ADMIRED_ORGS[1]?.title).toBe('Climate TRACE');
+		expect(ADMIRED_ORGS[2]?.title).toBe('Lauri Myllyvirta & CREA');
+
+		// Khalid Omar's two links are folded into a single CRAFT_REFERENCES entry
+		const khalidEntries = CRAFT_REFERENCES.filter((r) => r.author === 'Khalid Omar');
+		expect(khalidEntries).toHaveLength(1);
+		expect(khalidEntries[0]?.secondaryLabel).toBe('kotools');
+
+		// References & Admired Orgs in rendered Markdown
+		expect(refsAndBelow).toContain(
+			'Khalid Omar — [You can build this yourself](https://khalido.dev/blog/you-can-build-this-yourself) and [kotools](https://kotools.khalido.dev/)'
+		);
 		expect(refsAndBelow).toContain('https://doi.org/10.5281/zenodo.17629179');
 		expect(refsAndBelow).toContain('## Organisations & Researchers We Admire');
+		expect(refsAndBelow.indexOf('Our World in Data')).toBeLessThan(
+			refsAndBelow.indexOf('Climate TRACE')
+		);
+		expect(refsAndBelow.indexOf('Climate TRACE')).toBeLessThan(
+			refsAndBelow.indexOf('Lauri Myllyvirta & CREA')
+		);
 		expect(refsAndBelow).toContain('AirQo');
-		expect(refsAndBelow).toContain('Lauri Myllyvirta & CREA');
 		expect(refsAndBelow).toContain('Carbon Brief');
-		expect(refsAndBelow).toContain('Climate TRACE');
 		expect(refsAndBelow).toContain('ICIMOD');
 
 		expect(md).not.toMatch(/[^\s|]—|—[^\s|]/);

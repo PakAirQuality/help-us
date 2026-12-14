@@ -14,6 +14,23 @@ export type CandidateStatus =
 	| 'REJECTED'
 	| 'COMPLETED';
 
+export type PoolStage =
+	| 'UNTRIAGED'
+	| 'SHORTLIST'
+	| 'INTERVIEW'
+	| 'FUTURE_POOL'
+	| 'HIRED'
+	| 'ARCHIVED';
+
+export const POOL_STAGES: readonly PoolStage[] = [
+	'UNTRIAGED',
+	'SHORTLIST',
+	'INTERVIEW',
+	'FUTURE_POOL',
+	'HIRED',
+	'ARCHIVED'
+] as const;
+
 export interface SubmittedLink extends CheckedUrl {
 	why: string;
 }
@@ -22,7 +39,10 @@ export interface CandidateRow {
 	id: string;
 	created_at: string;
 	updated_at: string;
+	step2_at: string | null;
 	status: CandidateStatus;
+	pool_stage: PoolStage;
+	reviewer_notes: string | null;
 	links_json: string;
 	step1_score: number;
 	step1_feedback: string;
@@ -80,7 +100,10 @@ export function getDb(): DatabaseSync {
 			id TEXT PRIMARY KEY,
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL,
+			step2_at TEXT,
 			status TEXT NOT NULL,
+			pool_stage TEXT NOT NULL DEFAULT 'UNTRIAGED',
+			reviewer_notes TEXT,
 			links_json TEXT NOT NULL,
 			step1_score INTEGER NOT NULL,
 			step1_feedback TEXT NOT NULL,
@@ -114,10 +137,25 @@ export function getDb(): DatabaseSync {
 		CREATE INDEX IF NOT EXISTS idx_candidates_ticket ON candidates(ticket);
 	`);
 
-	// Idempotent schema migration for pre-existing local databases
-	const cols = db.prepare(`PRAGMA table_info(candidates)`).all() as Array<{ name: string }>;
-	if (!cols.some((c) => c.name === 'found_deck_egg')) {
+	// Idempotent schema migrations for pre-existing local databases
+	const cols = new Set(
+		(db.prepare(`PRAGMA table_info(candidates)`).all() as Array<{ name: string }>).map(
+			(c) => c.name
+		)
+	);
+	if (!cols.has('found_deck_egg')) {
 		db.exec(`ALTER TABLE candidates ADD COLUMN found_deck_egg INTEGER NOT NULL DEFAULT 0;`);
+	}
+	if (!cols.has('step2_at')) {
+		db.exec(`ALTER TABLE candidates ADD COLUMN step2_at TEXT;`);
+	}
+	if (!cols.has('pool_stage')) {
+		db.exec(
+			`ALTER TABLE candidates ADD COLUMN pool_stage TEXT NOT NULL DEFAULT 'UNTRIAGED';`
+		);
+	}
+	if (!cols.has('reviewer_notes')) {
+		db.exec(`ALTER TABLE candidates ADD COLUMN reviewer_notes TEXT;`);
 	}
 
 	dbInstance = db;
@@ -383,6 +421,7 @@ export function saveStep2Submission(params: {
 		.prepare(
 			`UPDATE candidates
 			 SET updated_at = ?,
+			     step2_at = COALESCE(step2_at, ?),
 			     status = 'PENDING_HUMAN',
 			     name = ?,
 			     email = ?,
@@ -400,6 +439,7 @@ export function saveStep2Submission(params: {
 			 WHERE id = ? AND status IN ('STEP1_PASSED', 'PENDING_HUMAN')`
 		)
 		.run(
+			now,
 			now,
 			params.name,
 			params.email,
@@ -492,9 +532,109 @@ export function approveCandidateForStep3(
 export function rejectCandidate(id: string): boolean {
 	const now = new Date().toISOString();
 	const res = getDb()
-		.prepare(`UPDATE candidates SET updated_at = ?, status = 'REJECTED' WHERE id = ?`)
+		.prepare(
+			`UPDATE candidates
+			 SET updated_at = ?,
+			     status = 'REJECTED',
+			     pool_stage = CASE WHEN pool_stage = 'UNTRIAGED' THEN 'ARCHIVED' ELSE pool_stage END
+			 WHERE id = ?`
+		)
 		.run(now, id);
 	return Number(res.changes) > 0;
+}
+
+export function updateCandidatePoolMeta(params: {
+	id: string;
+	poolStage?: PoolStage;
+	reviewerNotes?: string | null;
+}): CandidateRow | null {
+	const db = getDb();
+	const existing = getCandidateById(params.id);
+	if (!existing) return null;
+	const nextStage: PoolStage =
+		params.poolStage && POOL_STAGES.includes(params.poolStage)
+			? params.poolStage
+			: existing.pool_stage || 'UNTRIAGED';
+	const nextNotes =
+		params.reviewerNotes !== undefined
+			? params.reviewerNotes?.trim() || null
+			: existing.reviewer_notes;
+	const now = new Date().toISOString();
+	db.prepare(
+		`UPDATE candidates
+		 SET updated_at = ?,
+		     pool_stage = ?,
+		     reviewer_notes = ?
+		 WHERE id = ?`
+	).run(now, nextStage, nextNotes, params.id);
+	return getCandidateById(params.id);
+}
+
+export function attachCandidateCv(params: {
+	id: string;
+	cvFilename: string;
+	cvOriginalName: string;
+	cvSizeBytes: number;
+}): CandidateRow | null {
+	const db = getDb();
+	const now = new Date().toISOString();
+	const res = db
+		.prepare(
+			`UPDATE candidates
+			 SET updated_at = ?,
+			     cv_filename = ?,
+			     cv_original_name = ?,
+			     cv_size_bytes = ?
+			 WHERE id = ?`
+		)
+		.run(now, params.cvFilename, params.cvOriginalName, params.cvSizeBytes, params.id);
+	if (Number(res.changes) === 0) return null;
+	return getCandidateById(params.id);
+}
+
+export function createManualPoolCandidate(params: {
+	name: string;
+	email: string | null;
+	githubUrl: string | null;
+	lens: string;
+	poolStage: PoolStage;
+	problem: string | null;
+	whyAirPollution: string | null;
+	reviewerNotes: string | null;
+}): CandidateRow {
+	const db = getDb();
+	const id = mintId();
+	const now = new Date().toISOString();
+	const stage: PoolStage = POOL_STAGES.includes(params.poolStage) ? params.poolStage : 'FUTURE_POOL';
+	const wordCount = params.whyAirPollution?.trim()
+		? params.whyAirPollution.trim().split(/\s+/).length
+		: null;
+
+	db.prepare(
+		`INSERT INTO candidates (
+			id, created_at, updated_at, step2_at, completed_at,
+			status, pool_stage, reviewer_notes,
+			links_json, step1_score, step1_feedback, step1_internal_notes,
+			name, email, github_url, lens, problem, why_air_pollution, why_word_count
+		) VALUES (?, ?, ?, ?, ?, 'COMPLETED', ?, ?, '[]', 0, 'Manual pool entry', '[added directly in /admin]', ?, ?, ?, ?, ?, ?, ?)`
+	).run(
+		id,
+		now,
+		now,
+		now,
+		now,
+		stage,
+		params.reviewerNotes?.trim() || null,
+		params.name.trim(),
+		params.email?.trim() || null,
+		params.githubUrl?.trim() || null,
+		params.lens || 'geospatial-ml',
+		params.problem?.trim() || null,
+		params.whyAirPollution?.trim() || null,
+		wordCount
+	);
+
+	return getCandidateById(id)!;
 }
 
 export function completeStep3Submission(params: {

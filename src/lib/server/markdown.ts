@@ -16,7 +16,8 @@ export function renderPageMarkdown(hawanama: HawanamaLiveSnapshot, siteUrl: stri
 
 	const craftRefs = CRAFT_REFERENCES.map((r) => {
 		const prefix = r.author ? `${r.author} — ` : '';
-		return `- ${prefix}[${r.title}](${r.url}) — ${r.note}`;
+		const extra = r.secondaryUrl ? ` and [${r.secondaryLabel}](${r.secondaryUrl})` : '';
+		return `- ${prefix}[${r.title}](${r.url})${extra} — ${r.note}`;
 	}).join('\n');
 
 	const admiredRefs = ADMIRED_ORGS.map((r) => {

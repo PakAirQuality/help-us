@@ -38,19 +38,15 @@ export const PAQI_REFERENCES: ReadingLink[] = [
 	}
 ];
 
-// 2. Workflow, agentic engineering & craft (where Khalid Omar & kotools live)
+// 2. Workflow, agentic engineering & craft (Khalid Omar's two links folded into one entry)
 export const CRAFT_REFERENCES: ReadingLink[] = [
 	{
 		author: 'Khalid Omar',
 		title: 'You can build this yourself',
 		url: 'https://khalido.dev/blog/you-can-build-this-yourself',
-		note: 'Re-engineering workflows with agents, real ownership, and letting plain code win.'
-	},
-	{
-		author: 'Khalid Omar',
-		title: 'kotools (ko CLI)',
-		url: 'https://kotools.khalido.dev/',
-		note: 'Sharp composable CLI tools and deterministic outputs with receipts: a few sharp tools beat one vast one.'
+		secondaryUrl: 'https://kotools.khalido.dev/',
+		secondaryLabel: 'kotools',
+		note: 'Re-engineering workflows with agents, sharp composable CLI tools with receipts, and letting plain code win.'
 	},
 	{
 		author: 'Anthropic Research',
@@ -71,13 +67,17 @@ export const CRAFT_REFERENCES: ReadingLink[] = [
 	}
 ];
 
-// 3. Dedicated separate list: Organisations & researchers we admire
+// 3. Dedicated separate list ordered by priority: OWID -> Climate TRACE -> Lauri Myllyvirta & CREA -> ...
 export const ADMIRED_ORGS: ReadingLink[] = [
 	{
-		title: 'AirQo',
-		region: 'Africa',
-		url: 'https://airqo.net/',
-		note: 'African-led air-quality sensor network, calibration ML, and open civic platform built out of Makerere University across African cities.'
+		title: 'Our World in Data',
+		url: 'https://ourworldindata.org/air-pollution',
+		note: 'Gold standard for open datasets, transparent methods, and verifiable public charts anyone can inspect and reuse.'
+	},
+	{
+		title: 'Climate TRACE',
+		url: 'https://climatetrace.org/',
+		note: 'Independent facility-level greenhouse gas, methane (CH₄), and air-pollutant tracking from multispectral satellites and machine learning.'
 	},
 	{
 		title: 'Lauri Myllyvirta & CREA',
@@ -91,9 +91,14 @@ export const ADMIRED_ORGS: ReadingLink[] = [
 		note: 'Benchmark for clear, data-rich journalism and interactive visual explainers on climate science, SLCPs, and energy policy.'
 	},
 	{
-		title: 'Climate TRACE',
-		url: 'https://climatetrace.org/',
-		note: 'Independent facility-level greenhouse gas, methane (CH₄), and air-pollutant tracking from multispectral satellites and machine learning.'
+		title: 'Air Quality Life Index (EPIC, University of Chicago)',
+		url: 'https://aqli.epic.uchicago.edu/',
+		note: 'Translating particulate concentrations directly into years of human life expectancy gained or lost.'
+	},
+	{
+		title: 'OpenAQ',
+		url: 'https://openaq.org/',
+		note: 'Open global air-quality data infrastructure and harmonised community standards.'
 	},
 	{
 		title: 'ICIMOD',
@@ -102,18 +107,9 @@ export const ADMIRED_ORGS: ReadingLink[] = [
 		note: 'Regional cryosphere, black-carbon, and transboundary airshed science across the Hindu Kush Himalaya and Indus Basin.'
 	},
 	{
-		title: 'Our World in Data',
-		url: 'https://ourworldindata.org/air-pollution',
-		note: 'Open datasets, transparent methods, and verifiable public charts anyone can inspect and reuse.'
-	},
-	{
-		title: 'OpenAQ',
-		url: 'https://openaq.org/',
-		note: 'Open global air-quality data infrastructure and harmonised community standards.'
-	},
-	{
-		title: 'Air Quality Life Index (EPIC, University of Chicago)',
-		url: 'https://aqli.epic.uchicago.edu/',
-		note: 'Translating particulate concentrations directly into years of human life expectancy gained or lost.'
+		title: 'AirQo',
+		region: 'Africa',
+		url: 'https://airqo.net/',
+		note: 'African-led air-quality sensor network, calibration ML, and open civic platform built out of Makerere University across African cities.'
 	}
 ];

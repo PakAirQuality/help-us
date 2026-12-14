@@ -1475,7 +1475,12 @@
 										{#if item.author}
 											<span style="color: var(--muted);">{item.author} — </span>
 										{/if}
-										<a href={item.url} target="_blank" rel="noopener">{item.title}</a>
+										<a href={item.url} target="_blank" rel="noopener">{item.title}</a>{#if item.secondaryUrl}
+											{' '}and
+											<a href={item.secondaryUrl} target="_blank" rel="noopener"
+												>{item.secondaryLabel}</a
+											>
+										{/if}
 										<span style="color: var(--muted);"> — {item.note}</span>
 									</li>
 								{/each}
@@ -1492,11 +1497,11 @@
 						and public science across the world:
 					</p>
 
-					<ul class="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
+					<ul class="columns-1 gap-x-10 sm:columns-2">
 						{#each ADMIRED_ORGS as org}
-							<li class="text-xs leading-relaxed">
+							<li class="break-inside-avoid text-xs leading-relaxed">
 								<a href={org.url} target="_blank" rel="noopener">{org.title}</a>{#if org.region}
-									<span style="color: var(--dim);"> ({org.region})</span>
+									{' '}<span style="color: var(--dim);">({org.region})</span>
 								{/if}
 								<span style="color: var(--muted);"> — {org.note}</span>
 							</li>
