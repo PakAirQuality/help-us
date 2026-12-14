@@ -89,5 +89,10 @@ ${craftRefs}
 
 ## Organisations & Researchers We Admire
 ${admiredRefs}
+
+---
+
+**Thank you for being here — and for reading this far.**
+Clean air for hundreds of millions of people is work worth giving your best craft to. Join us, help us trace what is in our sky, make a real impact — and leave a mark on this world that outlasts us.
 `;
 }

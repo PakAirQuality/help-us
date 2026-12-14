@@ -2161,6 +2161,35 @@
 						{/each}
 					</ul>
 				</section>
+
+				<!-- Pre-footer closing note -->
+				<section class="mt-10 border-t pt-7 pb-3" style="border-color: var(--border);">
+					<div class="border-l-2 pl-4 sm:pl-5" style="border-color: var(--success);">
+						<p
+							class="text-sm font-semibold sm:text-base"
+							style="color: var(--heading); margin: 0;"
+						>
+							Thank you for being here — and for reading this far.
+						</p>
+						<p
+							class="mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm"
+							style="color: var(--muted); margin-bottom: 0;"
+						>
+							Clean air for hundreds of millions of people is work worth giving your best craft to.
+							Join us, help us trace what is in our sky, make a real impact — and leave a mark on
+							this world that outlasts us.
+						</p>
+						<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+							<a href="#apply" class="font-semibold">↑ join us — start step 01</a>
+							<span style="color: var(--dim);">·</span>
+							<a href="https://pakairquality.com" target="_blank" rel="noopener"
+								>pakairquality.com ↗</a
+							>
+							<span style="color: var(--dim);">·</span>
+							<a href="https://hawanama.org" target="_blank" rel="noopener">hawanama.org ↗</a>
+						</div>
+					</div>
+				</section>
 			</div>
 		</article>
 	</main>
