@@ -18,10 +18,10 @@ SvelteKit + Tailwind CSS v4 + `node:sqlite` + `@google/genai` (`@sveltejs/adapte
 - `src/lib/server/` — `config.ts`, `crypto.ts`, `db.ts`, `eval.ts`, `hawanama.ts`, `mail.ts`, `markdown.ts`, `ratelimit.ts`, `urlcheck.ts`.
 - `src/routes/admin/` — Token-gated human review queue (`/admin`).
 
-## Checks
+## Rebuild Verification Protocol
+
+Run `npm run verify` before every commit or deploy (runs `svelte-check`, `vitest` unit & source-guardrail tests in `tests/`, and `vite build`):
 
 ```bash
-npm run check
-npm test
-npm run build
+npm run verify
 ```

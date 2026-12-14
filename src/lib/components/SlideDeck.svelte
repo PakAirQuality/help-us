@@ -222,6 +222,28 @@
 	let showNotes = $state(false);
 	let isFullscreen = $state(false);
 	let deckEl = $state<HTMLElement | null>(null);
+	let touchStartX = 0;
+	let touchStartY = 0;
+	let ignoreTouchSwipe = false;
+
+	function onStageTouchStart(e: TouchEvent) {
+		const target = e.target as HTMLElement | null;
+		ignoreTouchSwipe = Boolean(target?.closest('[data-interactive-scrub]'));
+		if (e.touches.length === 1) {
+			touchStartX = e.touches[0].clientX;
+			touchStartY = e.touches[0].clientY;
+		}
+	}
+
+	function onStageTouchEnd(e: TouchEvent) {
+		if (ignoreTouchSwipe || e.changedTouches.length !== 1) return;
+		const dx = e.changedTouches[0].clientX - touchStartX;
+		const dy = e.changedTouches[0].clientY - touchStartY;
+		if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+			if (dx < 0) next();
+			else prev();
+		}
+	}
 
 	const activeCity = $derived(hawanama.cities[selectedCityIdx] ?? hawanama.cities[0]);
 	const progressPct = $derived(
@@ -291,10 +313,10 @@
 			}
 			if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-			if (e.key === 'ArrowRight') {
+			if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
 				e.preventDefault();
 				next();
-			} else if (e.key === 'ArrowLeft') {
+			} else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
 				e.preventDefault();
 				prev();
 			} else if (e.key === '0') {
@@ -343,7 +365,7 @@
 				onclick={prev}
 				disabled={!showHiddenTrace && current === 0}
 				aria-label="Previous slide"
-				class="cursor-pointer rounded border px-2 py-0.5 text-[11px] transition-opacity disabled:cursor-not-allowed disabled:opacity-35"
+				class="cursor-pointer rounded border px-2.5 py-1 text-[11px] transition-opacity disabled:cursor-not-allowed disabled:opacity-35 sm:px-2 sm:py-0.5"
 				style="border-color: var(--border); color: var(--text);"
 			>
 				←
@@ -352,7 +374,7 @@
 				type="button"
 				onclick={() => (showGrid = !showGrid)}
 				aria-label="Toggle slide grid"
-				class="cursor-pointer rounded px-2 py-0.5 text-[11px] font-semibold tabular-nums transition-opacity hover:opacity-80"
+				class="cursor-pointer rounded px-2 py-1 text-[11px] font-semibold tabular-nums transition-opacity hover:opacity-80 sm:py-0.5"
 				style="background: var(--surface-2); color: {showHiddenTrace
 					? 'var(--success)'
 					: 'var(--accent)'};"
@@ -368,7 +390,7 @@
 				onclick={next}
 				disabled={!showHiddenTrace && current === SLIDES.length - 1}
 				aria-label="Next slide"
-				class="cursor-pointer rounded border px-2 py-0.5 text-[11px] font-medium transition-opacity disabled:cursor-not-allowed disabled:opacity-35"
+				class="cursor-pointer rounded border px-2.5 py-1 text-[11px] font-medium transition-opacity disabled:cursor-not-allowed disabled:opacity-35 sm:px-2 sm:py-0.5"
 				style="border-color: var(--accent); color: var(--accent);"
 			>
 				→
@@ -480,8 +502,15 @@
 		</div>
 	{/if}
 
-	<!-- Main Widescreen Slide Stage (100% JetBrains Mono, generous breathing room, zero nested clutter) -->
-	<div class="flex min-h-[520px] flex-1 flex-col justify-between px-6 pt-7 pb-5 sm:min-h-[555px] sm:px-12 sm:pt-9 lg:px-14">
+	<!-- Main Widescreen Slide Stage (projector, laptop & phone touch-swipe ready) -->
+	<div
+		role="region"
+		aria-roledescription="slide"
+		aria-label="Slide {showHiddenTrace ? '00' : String(current + 1).padStart(2, '0')}"
+		ontouchstart={onStageTouchStart}
+		ontouchend={onStageTouchEnd}
+		class="deck-stage flex min-h-[480px] flex-1 flex-col justify-between px-5 pt-6 pb-5 sm:min-h-[555px] sm:px-12 sm:pt-9 lg:px-14"
+	>
 		{#if showHiddenTrace}
 			<!-- HIDDEN EASTER EGG SLIDE 00: Live Trace Receipt (inspired by khalido.dev Slide 20) -->
 			<div class="flex flex-1 flex-col justify-between gap-6">

@@ -6,9 +6,9 @@ Open-source technical brief and 3-step recruitment application for builders join
 
 Most hiring portals hide behind vendor forms and keyword filters. Our codebase, evaluator prompts, and data invariants are public on purpose:
 
-1. **Step 01 (`POST /api/step1` + `POST /api/preview`)** — As each URL is pasted, an SSRF-guarded OpenGraph unfurler (`src/lib/server/urlcheck.ts`) previews its social card image and title. Submitting runs a structured taste check via `@google/genai` (`gemini-4-hydrogen`). Passing mints an HMAC-SHA256 `session_token` unlocking Step 02.
-2. **Step 02 (`POST /api/step2`)** — Collects one concrete problem worth tackling on `hawanama.org`, `emissions.hawanama.org`, `reports.hawanama.org`, or `pakairquality.com` alongside a proposed build/verification plan and work URL. Drops into `/admin` as `PENDING_HUMAN`.
-3. **Step 03 — Human in the loop & Candidate Pool (`/admin` → `/?ticket=<uuid>`):** A human at PAQI reviews proposals in `/admin`, optionally writes a personal follow-up question, and approves a signed `/?ticket=<uuid>` magic link (sent via Brevo, SMTP, or local console fallback) where the candidate replies, submits a strict ~200-word note (230-word hard ceiling), and uploads a PDF CV (`%PDF-` header verified, ≤ 5 MB). `/admin` serves as a long-term candidate pool archive with application/completion timestamps, inline & downloadable PDF resumes, pool stages (`shortlist`, `keep in pool`, `interviewing`, `hired`), reviewer notes, search, and CSV/JSON export (`/api/admin/export`).
+1. **Step 01 (`POST /api/step1` + `POST /api/preview`)** — As each URL is pasted, an SSRF-guarded OpenGraph unfurler (`src/lib/server/urlcheck.ts`) previews its social card image and title. Submitting verifies all three links via `@google/genai` (`gemini-4-hydrogen`) and mints an HMAC-SHA256 `session_token` unlocking Step 02.
+2. **Step 02 (`POST /api/step2`)** — Open-ended two-part prompt on what the applicant would love to explore around air/environmental data (or a sharp project they have already built) and how they verify their work, followed by their primary craft lens. Unlocks Step 03 inline on the same page.
+3. **Step 03 — Human in the loop & Candidate Pool (`POST /api/step3` + `/admin`):** Completed directly on the page (~200-word note on why air pollution with 230-word hard ceiling, work/portfolio URL, and `%PDF-`-verified CV ≤ 5 MB). Every completed dossier lands in `/admin` — a long-term candidate pool with timestamps, inline & downloadable PDF resumes, pool stages (`shortlist`, `keep in pool`, `interviewing`, `hired`), reviewer notes, search, CSV/JSON export, and 1-click shortlist follow-up question links (`/?ticket=<uuid>`) answered on the same page.
 
 Every entry is auto-saved continuously to `localStorage` and synced via `POST /api/draft` into SQLite so partial work is never lost. Plain Markdown endpoints `/index.md` and `/llms.txt` (or `curl -H "Accept: text/markdown" /`) serve the live brief directly.
 
@@ -28,13 +28,10 @@ npm install
 npm run dev
 ```
 
-Type-check, test, and build:
+Single-command rebuild verification (runs typecheck with `--fail-on-warnings`, invariant & lifecycle tests, and production bundle build — also enforced automatically inside `Dockerfile`):
 
 ```bash
-npm run check
-npm test
-npm run build
-node build
+npm run verify
 ```
 
 ## Docker

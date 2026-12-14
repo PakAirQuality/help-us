@@ -1116,8 +1116,8 @@
 							</button>
 						</div>
 
-						<!-- Step 03 Human Gate Controls -->
-						{#if c.status !== 'COMPLETED' && c.status !== 'DRAFT' && c.status !== 'STEP1_FAILED'}
+						<!-- Human-in-the-Loop Follow-Up Question & Magic-Link Controls (works both pre- and post-completion) -->
+						{#if c.status !== 'DRAFT' && c.status !== 'STEP1_FAILED'}
 							<div class="space-y-2 border-t pt-2.5" style="border-color: var(--border);">
 								<input
 									type="text"
@@ -1125,7 +1125,7 @@
 									oninput={(e) => {
 										questionDrafts[c.id] = (e.currentTarget as HTMLInputElement).value;
 									}}
-									placeholder="Optional personal follow-up question for Step 3 (e.g. How would you validate this over cloud-covered winter days in Punjab?)"
+									placeholder="Human-in-the-loop follow-up question for shortlisted candidate (e.g. How would you validate this over cloud-covered winter days in Punjab?)"
 									class="terminal-input text-xs"
 								/>
 								<div class="flex flex-wrap items-center gap-2">
@@ -1135,7 +1135,13 @@
 										onclick={() => approve(c.id, c.human_question)}
 										class="terminal-btn"
 									>
-										{c.ticket ? 're-send / update step 03 link' : 'approve & send step 03 link'}
+										{c.status === 'COMPLETED'
+											? c.ticket
+												? 're-send follow-up question link'
+												: 'send follow-up question link'
+											: c.ticket
+												? 're-send / update step 03 link'
+												: 'approve & send step 03 link'}
 									</button>
 									{#if c.magicUrl}
 										<button
@@ -1144,18 +1150,20 @@
 											class="mono cursor-pointer rounded border px-2.5 py-1.5 text-xs"
 											style="border-color: var(--border);"
 										>
-											{copiedId === c.id ? '✓ copied magic link' : 'copy magic link'}
+											{copiedId === c.id ? '✓ copied link' : 'copy follow-up link'}
 										</button>
 									{/if}
-									<button
-										type="button"
-										disabled={busyId === c.id}
-										onclick={() => reject(c.id)}
-										class="mono ml-auto cursor-pointer rounded border px-2.5 py-1.5 text-xs"
-										style="border-color: var(--border); color: var(--danger);"
-									>
-										reject
-									</button>
+									{#if c.status !== 'REJECTED'}
+										<button
+											type="button"
+											disabled={busyId === c.id}
+											onclick={() => reject(c.id)}
+											class="mono ml-auto cursor-pointer rounded border px-2.5 py-1.5 text-xs"
+											style="border-color: var(--border); color: var(--danger);"
+										>
+											archive / pass
+										</button>
+									{/if}
 								</div>
 							</div>
 						{/if}

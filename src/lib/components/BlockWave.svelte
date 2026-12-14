@@ -211,6 +211,7 @@
 <div class="w-full select-none">
 	<svg
 		bind:this={svgEl}
+		data-interactive-scrub=""
 		viewBox="0 0 {SVG_W} {SVG_H}"
 		class="block w-full cursor-crosshair touch-none overflow-visible"
 		role="img"

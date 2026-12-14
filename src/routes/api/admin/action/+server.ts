@@ -139,17 +139,24 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
 		let mailTransport: 'brevo' | 'smtp' | 'console' | 'failed' = 'console';
 
 		if (approved.candidate.email) {
+			const alreadyCompleted = Boolean(
+				approved.candidate.cv_filename && approved.candidate.why_air_pollution
+			);
 			const lines = [
 				`Hi ${approved.candidate.name || 'there'},`,
 				'',
-				'We read your Step 2 proposal for PAQI / Hawanama and would like to invite you to complete the final step.',
+				alreadyCompleted
+					? 'We read your application and CV for PAQI / Hawanama and have a quick follow-up question from our team.'
+					: 'We read your proposal for PAQI / Hawanama and would like to invite you to complete the final step.',
 				''
 			];
 			if (humanQuestion) {
-				lines.push('Follow-up question from our team:', `> ${humanQuestion}`, '');
+				lines.push('Question from PAQI:', `> ${humanQuestion}`, '');
 			}
 			lines.push(
-				'Open your private Step 3 link to reply, share a short 200-word note on why you want to work on air pollution, and attach your CV:',
+				alreadyCompleted
+					? 'Reply directly on our page using your private link:'
+					: 'Open your private link to reply, share a 200-word note on why you want to work on air pollution, and attach your CV:',
 				magicUrl,
 				'',
 				'Abid & the PAQI / Hawanama team',
@@ -159,7 +166,9 @@ export const POST: RequestHandler = async ({ request, cookies, url, getClientAdd
 			try {
 				const sent = await sendMail({
 					to: approved.candidate.email,
-					subject: 'PAQI / Hawanama — Step 3 & follow-up question',
+					subject: alreadyCompleted
+						? 'PAQI / Hawanama — follow-up question from our team'
+						: 'PAQI / Hawanama — Step 3 & follow-up question',
 					text: lines.join('\n')
 				});
 				mailTransport = sent.transport;

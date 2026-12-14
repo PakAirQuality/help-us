@@ -67,7 +67,7 @@ export const CRAFT_REFERENCES: ReadingLink[] = [
 	}
 ];
 
-// 3. Dedicated separate list ordered by priority: OWID -> Climate TRACE -> Lauri Myllyvirta & CREA -> ...
+// 3. Dedicated separate list ordered by priority: OWID -> Climate TRACE -> Lauri Myllyvirta & CREA -> IIASA -> ...
 export const ADMIRED_ORGS: ReadingLink[] = [
 	{
 		title: 'Our World in Data',
@@ -86,6 +86,24 @@ export const ADMIRED_ORGS: ReadingLink[] = [
 		note: 'Satellite-driven atmospheric (TROPOMI), power, and industrial emissions analysis with direct policy accountability.'
 	},
 	{
+		title: 'IIASA',
+		region: 'GAINS Model',
+		url: 'https://iiasa.ac.at/',
+		note: 'Integrated systems modelling of PM2.5, SLCPs (black carbon and methane), and cost-effective clean-air policy co-benefits across South Asia.'
+	},
+	{
+		title: 'Atmospheric Composition Analysis Group',
+		region: 'Randall Martin · WashU',
+		url: 'https://sites.wustl.edu/acag/',
+		note: 'Pioneers of global 1 km satellite-derived surface PM2.5 combining aerosol optical depth, GEOS-Chem transport, and ground calibration.'
+	},
+	{
+		title: 'Copernicus Atmosphere Monitoring Service',
+		region: 'CAMS · ECMWF',
+		url: 'https://atmosphere.copernicus.eu/',
+		note: 'Operational global atmospheric composition reanalysis, Sentinel-5P TROPOMI assimilation, and transboundary aerosol forecasting.'
+	},
+	{
 		title: 'Carbon Brief',
 		url: 'https://www.carbonbrief.org/',
 		note: 'Benchmark for clear, data-rich journalism and interactive visual explainers on climate science, SLCPs, and energy policy.'
@@ -94,6 +112,12 @@ export const ADMIRED_ORGS: ReadingLink[] = [
 		title: 'Air Quality Life Index (EPIC, University of Chicago)',
 		url: 'https://aqli.epic.uchicago.edu/',
 		note: 'Translating particulate concentrations directly into years of human life expectancy gained or lost.'
+	},
+	{
+		title: 'State of Global Air',
+		region: 'Health Effects Institute & IHME',
+		url: 'https://www.stateofglobalair.org/',
+		note: 'Rigorous global epidemiological attribution of PM2.5, ozone, and air-pollution health burden.'
 	},
 	{
 		title: 'OpenAQ',

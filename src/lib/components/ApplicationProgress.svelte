@@ -104,7 +104,7 @@
 						: 'var(--dim)'};"
 			>
 				<span>{step1Passed ? '✓' : '01'}</span>
-				<span>taste check</span>
+				<span>what you read</span>
 			</span>
 
 			<span style="color: var(--dim);">→</span>
@@ -118,7 +118,7 @@
 						: 'var(--dim)'};"
 			>
 				<span>{step2Done ? '✓' : '02'}</span>
-				<span>real problem</span>
+				<span>what you'd build</span>
 			</span>
 
 			<span style="color: var(--dim);">→</span>
@@ -210,9 +210,9 @@
 		</div>
 	</div>
 
-	<!-- Segmented 3-stage progress bar (0..40% Step 1 | 40..75% Step 2 | 75..100% Step 3) -->
+	<!-- Segmented 3-stage progress bar (0..35% Step 1 | 35..70% Step 2 | 70..100% Step 3) -->
 	<div
-		class="mt-2 grid h-1.5 w-full grid-cols-[40fr_35fr_25fr] gap-1 overflow-hidden"
+		class="mt-2 grid h-1.5 w-full grid-cols-[35fr_35fr_30fr] gap-1 overflow-hidden"
 		role="progressbar"
 		aria-valuemin={0}
 		aria-valuemax={100}
@@ -222,7 +222,7 @@
 		<div class="overflow-hidden rounded-full" style="background: var(--surface-2);">
 			<div
 				class="h-full transition-[width] duration-300 ease-out"
-				style="width: {Math.min(100, Math.round((pct / 40) * 100))}%; background: {step1Passed
+				style="width: {Math.min(100, Math.round((pct / 35) * 100))}%; background: {step1Passed
 					? 'var(--success)'
 					: 'var(--accent)'};"
 			></div>
@@ -230,9 +230,9 @@
 		<div class="overflow-hidden rounded-full" style="background: var(--surface-2);">
 			<div
 				class="h-full transition-[width] duration-300 ease-out"
-				style="width: {pct <= 40
+				style="width: {pct <= 35
 					? 0
-					: Math.min(100, Math.round(((pct - 40) / 35) * 100))}%; background: {step2Done
+					: Math.min(100, Math.round(((pct - 35) / 35) * 100))}%; background: {step2Done
 					? 'var(--success)'
 					: 'var(--accent)'};"
 			></div>
@@ -240,9 +240,9 @@
 		<div class="overflow-hidden rounded-full" style="background: var(--surface-2);">
 			<div
 				class="h-full transition-[width] duration-300 ease-out"
-				style="width: {pct <= 75
+				style="width: {pct <= 70
 					? 0
-					: Math.min(100, Math.round(((pct - 75) / 25) * 100))}%; background: {step3Done
+					: Math.min(100, Math.round(((pct - 70) / 30) * 100))}%; background: {step3Done
 					? 'var(--success)'
 					: 'var(--accent)'};"
 			></div>
@@ -251,7 +251,7 @@
 
 	<!-- Bottom micro-status row: dynamic next action + live auto-save stamp -->
 	<div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-		<span style="color: {step3Done || step2Done ? 'var(--success)' : 'var(--muted)'};">
+		<span style="color: {step3Done ? 'var(--success)' : 'var(--muted)'};">
 			{nextHint}
 		</span>
 

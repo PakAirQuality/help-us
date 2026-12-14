@@ -47,22 +47,23 @@
 	let editingStep1 = $state(false);
 	let sessionToken = $state<string | null>(null);
 
-	// Step 2 state
+	// Step 2 state (open-ended two questions, followed by craft lens dropdown)
 	let step2SectionEl = $state<HTMLDivElement | null>(null);
-	let name = $state('');
-	let email = $state('');
-	let githubUrl = $state('');
-	let lens = $state('geospatial-ml');
 	let problem = $state('');
 	let solution = $state('');
-	let repoRef = $state('');
+	let lens = $state('geospatial-ml');
 	let step2Busy = $state(false);
 	let step2ElapsedMs = $state(0);
 	let step2Error = $state<string | null>(null);
 	let step2Done = $state(false);
-	let step2DoneMsg = $state('');
+	let editingStep2 = $state(false);
 
-	// Step 3 state (human in the loop, unlocked via /?ticket=...)
+	// Step 3 state (filled directly on this page — AND handles shortlist follow-up via /?ticket=...)
+	let step3SectionEl = $state<HTMLDivElement | null>(null);
+	let name = $state('');
+	let email = $state('');
+	let githubUrl = $state('');
+	let repoRef = $state('');
 	let humanAnswer = $state('');
 	let whyAirPollution = $state('');
 	let cvFile = $state<File | null>(null);
@@ -70,6 +71,7 @@
 	let step3ElapsedMs = $state(0);
 	let step3Error = $state<string | null>(null);
 	let step3Done = $state(false);
+	let step3DoneMsg = $state('');
 
 	let activeStopwatch: ReturnType<typeof setInterval> | null = null;
 
@@ -100,14 +102,14 @@
 	const step1WaitMessage = $derived.by(() => {
 		const sec = step1ElapsedMs / 1000;
 		if (sec < 2.2) return 'Checking live URLs & social metadata — usually takes 3–10s, please wait...';
-		if (sec < 11) return 'Evaluating your 3 reading picks — usually takes 3–10s, please wait...';
+		if (sec < 11) return 'Reviewing your 3 reading picks — usually takes 3–10s, please wait...';
 		return 'Still verifying (a slow host or model pass is finishing) — please stay on this tab...';
 	});
 
 	const step2WaitMessage = $derived.by(() => {
 		const sec = step2ElapsedMs / 1000;
-		if (sec < 1.8) return 'Saving your proposal — usually takes 3–8s, please wait...';
-		return 'Running technical triage for PAQI review — usually takes 3–8s, please wait...';
+		if (sec < 1.8) return 'Saving your Step 02 answers — usually takes 2–6s, please wait...';
+		return 'Preparing Step 03 below — usually takes 2–6s, please wait...';
 	});
 
 	$effect(() => {
@@ -115,8 +117,8 @@
 		if (data.initialSignals?.clearedSky) everClearedSky = true;
 		if (data.initialSignals?.foundDeckEgg) foundDeckEgg = true;
 		if (data.step1Unlocked) step1Passed = true;
-		if (data.step2Submitted) step2Done = true;
-		if (data.ticketContext?.completed) step3Done = true;
+		if (data.step2Unlocked) step2Done = true;
+		if (data.applicationCompleted || data.ticketContext?.completed) step3Done = true;
 	});
 
 	const activeCity = $derived(data.hawanama.cities[selectedCityIdx] ?? data.hawanama.cities[0]);
@@ -154,14 +156,13 @@
 	const validEmail = $derived(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()));
 	const validWorkUrl = $derived(looksFetchableUrl(githubUrl));
 
-	// Detect generic AI throat-clearing preamble in Step 3 so candidates edit it into something real
+	// Friendly live nudge if the 200-word note opens with generic AI throat-clearing
 	const hasGenericPreamble = $derived(
 		/^\s*(air pollution is one of the most|in today['’]s rapidly|throughout human history|climate change and air pollution are among the most pressing|as a passionate)/i.test(
 			whyAirPollution
 		)
 	);
 
-	// Per-link instant pre-flight feedback
 	interface LinkCheck {
 		state: 'empty' | 'bad_url' | 'duplicate' | 'unreachable' | 'bare_home' | 'need_why' | 'ready';
 		label: string;
@@ -249,8 +250,9 @@
 
 	const readyPicksCount = $derived(linkChecks.filter((c) => c.state === 'ready').length);
 
-	// Live overall application progress percentage (0% -> 100%) & dynamic next-action prompt
-	const step3Unlocked = $derived(Boolean(data.ticketContext?.valid));
+	// Step 3 is unlocked right on the page once Step 2 is saved (OR via a shortlist follow-up ticket)
+	const isTicketMode = $derived(Boolean(data.ticketContext?.valid));
+	const step3Unlocked = $derived(step2Done || isTicketMode);
 
 	const activeStage = $derived<1 | 2 | 3>(
 		step3Unlocked ? 3 : step1Passed ? 2 : 1
@@ -259,36 +261,44 @@
 	const applicationPct = $derived.by(() => {
 		if (step3Done) return 100;
 
-		if (step3Unlocked) {
-			let p = 78;
-			const needsReply = Boolean(data.ticketContext?.humanQuestion);
-			if (!needsReply || countWords(humanAnswer) >= 5) p += 7;
-			if (essayWords >= 50 && essayWords <= 230) {
-				p += essayWords >= 120 ? 8 : 5;
-			} else if (essayWords > 10 && essayWords < 50) {
-				p += 3;
+		if (isTicketMode) {
+			if (data.ticketContext?.alreadyHasCv) {
+				return countWords(humanAnswer) >= 5 ? 96 : 85;
 			}
-			if (cvFile) p += 5;
+			let p = 74;
+			const needsReply = Boolean(data.ticketContext?.humanQuestion);
+			if (!needsReply || countWords(humanAnswer) >= 5) p += 8;
+			if (essayWords >= 50 && essayWords <= 230) p += 10;
+			if (cvFile) p += 6;
 			return Math.min(98, p);
 		}
 
-		if (step2Done) return 75;
-
-		if (step1Passed) {
-			let p = 40;
-			if (problemWords >= 12 && problemWords <= 150) p += 10;
-			else if (problemWords > 0) p += 4;
-
-			if (solutionWords >= 15 && solutionWords <= 200) p += 10;
-			else if (solutionWords > 0) p += 4;
-
-			if (name.trim().length >= 2) p += 3;
+		if (step2Done) {
+			let p = 70;
+			if (essayWords >= 50 && essayWords <= 230) {
+				p += essayWords >= 120 ? 12 : 8;
+			} else if (essayWords > 10 && essayWords < 50) {
+				p += 4;
+			}
+			if (name.trim().length >= 2) p += 4;
 			if (validWorkUrl) p += 4;
-			if (validEmail) p += 3;
-			return Math.min(70, p);
+			if (validEmail) p += 4;
+			if (cvFile) p += 4;
+			return Math.min(98, p);
 		}
 
-		// Stage 1: up to 30% across the 3 URLs + 3 whys before clicking Verify
+		if (step1Passed) {
+			let p = 35;
+			if (problemWords >= 12 && problemWords <= 150) p += 15;
+			else if (problemWords > 0) p += 6;
+
+			if (solutionWords >= 15 && solutionWords <= 200) p += 15;
+			else if (solutionWords > 0) p += 6;
+
+			return Math.min(68, p);
+		}
+
+		// Stage 1: 0..30% across the 3 URLs + 3 whys before clicking Verify
 		let s1 = 0;
 		for (const chk of linkChecks) {
 			if (chk.urlOk) s1 += 5;
@@ -299,41 +309,48 @@
 
 	const nextActionHint = $derived.by(() => {
 		if (step3Done) {
-			return '✓ Application complete (100%) — Abid & the PAQI team will follow up directly by email.';
+			return '✓ Application complete (100%) — a human on the PAQI team reads every dossier and resume directly.';
 		}
-		if (step3Unlocked) {
+		if (isTicketMode) {
 			if (data.ticketContext?.humanQuestion && countWords(humanAnswer) < 4) {
-				return 'Next: reply to PAQI’s follow-up question below.';
+				return 'Reply to PAQI’s personal follow-up question below.';
 			}
+			if (!data.ticketContext?.alreadyHasCv) {
+				if (essayWords < 50) return `Write your ~200-word note (${essayWords}/200 words).`;
+				if (essayWords > 230) return `Trim ${essayWords - 230} words to stay under the 230-word cap.`;
+				if (!cvFile) return 'Attach your CV or portfolio summary as a PDF.';
+			}
+			return '✓ Ready — send your reply directly to PAQI.';
+		}
+		if (step2Done) {
 			if (essayWords < 50) {
-				return `Next: write your ~200-word note (${essayWords}/200 words).`;
+				return `Step 03 unlocked right below — write your ~200-word note (${essayWords}/200 words).`;
 			}
 			if (essayWords > 230) {
 				return `Trim ${essayWords - 230} words to stay within the 230-word hard cap.`;
 			}
-			if (!cvFile) {
-				return 'Final piece: attach your CV or portfolio summary as a PDF.';
+			if (!name.trim() || !validWorkUrl || !validEmail) {
+				return 'Add your name, GitHub/portfolio/work link, and email.';
 			}
-			return '✓ All Step 03 fields ready — submit your final application.';
-		}
-		if (step2Done) {
-			return '✓ Step 02 queued — awaiting PAQI human review & your Step 03 magic link by email.';
+			if (!cvFile) {
+				return 'Final piece: attach your CV or portfolio summary as a PDF (max 5 MB).';
+			}
+			return '✓ Everything ready — submit your application to PAQI.';
 		}
 		if (step1Passed) {
-			if (problemWords < 12) return 'Step 02 unlocked — describe one concrete problem PAQI should tackle.';
-			if (problemWords > 150) return `Trim problem statement by ${problemWords - 150} words.`;
-			if (solutionWords < 15) return 'Next: outline how you would build and verify it.';
-			if (solutionWords > 200) return `Trim approach by ${solutionWords - 200} words.`;
-			if (!name.trim() || !validWorkUrl || !validEmail) {
-				return 'Almost there — add your name, GitHub/portfolio URL, and email.';
+			if (problemWords < 12) {
+				return 'Step 02 unlocked — share what you would love to explore or something sharp you built.';
 			}
-			return '✓ Step 02 ready — send your proposal to PAQI for human review.';
+			if (problemWords > 150) return `Trim first answer by ${problemWords - 150} words.`;
+			if (solutionWords < 15) return 'Next: describe how you would approach and verify it.';
+			if (solutionWords > 200) return `Trim approach by ${solutionWords - 200} words.`;
+			return '✓ Step 02 ready — click continue to unlock Step 03 right below.';
 		}
 		if (readyPicksCount === 0) {
-			return 'Step 01: paste 3 high-signal links + one plain sentence each on why.';
+			return 'Step 01: paste 3 specific links worth reading + one plain sentence each on why.';
 		}
 		if (readyPicksCount < 3) {
-			return `${readyPicksCount} of 3 reading picks ready — add ${3 - readyPicksCount} more to run the taste check.`;
+			return `${readyPicksCount} of 3 reading picks ready — add ${3 - readyPicksCount} more to verify.`;
 		}
 		return '✓ All 3 picks ready — click verify to unlock Step 02.';
 	});
@@ -354,7 +371,6 @@
 		applyTheme(!isDark);
 	}
 
-	// Easter Egg #1: Clicking the live AQI badge or previewing WHO <= 15 launches confetti
 	function triggerClearSky() {
 		if (skyCleared) {
 			skyCleared = false;
@@ -438,9 +454,13 @@
 		step1Feedback = null;
 		step1Error = null;
 		editingStep1 = false;
+		editingStep2 = false;
 		if (!data.step1Unlocked) {
 			step1Passed = false;
 			sessionToken = null;
+		}
+		if (!data.step2Unlocked) {
+			step2Done = false;
 		}
 		name = '';
 		email = '';
@@ -451,6 +471,7 @@
 		repoRef = '';
 		humanAnswer = '';
 		whyAirPollution = '';
+		cvFile = null;
 		draftSavedLabel = null;
 		try {
 			if (data.ticketContext?.valid && data.ticketContext.ticket) {
@@ -486,6 +507,7 @@
 						linkPreviews,
 						sessionToken,
 						step1Passed,
+						step2Done,
 						step1Feedback,
 						name,
 						email,
@@ -494,6 +516,7 @@
 						problem,
 						solution,
 						repoRef,
+						whyAirPollution,
 						everClearedSky,
 						openedNotes,
 						foundDeckEgg,
@@ -617,6 +640,7 @@
 					}
 					if (typeof d.sessionToken === 'string') sessionToken = d.sessionToken;
 					if (d.step1Passed) step1Passed = true;
+					if (d.step2Done) step2Done = true;
 					const hasAnyLinks = links.some((l) => l.url.trim() || l.why.trim());
 					if (typeof d.step1Feedback === 'string' && (hasAnyLinks || d.step1Passed)) {
 						step1Feedback = d.step1Feedback;
@@ -628,6 +652,7 @@
 					if (typeof d.problem === 'string') problem = d.problem;
 					if (typeof d.solution === 'string') solution = d.solution;
 					if (typeof d.repoRef === 'string') repoRef = d.repoRef;
+					if (typeof d.whyAirPollution === 'string') whyAirPollution = d.whyAirPollution;
 
 					if (d.everClearedSky) everClearedSky = true;
 					if (d.openedNotes) openedNotes = true;
@@ -635,7 +660,7 @@
 					if (d.inspectedDevtools) inspectedDevtools = true;
 
 					const hasAny =
-						hasAnyLinks || Boolean(name || email || problem || solution);
+						hasAnyLinks || Boolean(name || email || problem || solution || whyAirPollution);
 					if (hasAny) draftSavedLabel = 'draft restored';
 
 					for (let i = 0; i < 3; i++) {
@@ -734,7 +759,7 @@
 			});
 			const out = await res.json();
 			if (!res.ok) {
-				step1Error = out.error || 'Could not evaluate links right now.';
+				step1Error = out.error || 'Could not verify links right now.';
 				return;
 			}
 			if (Array.isArray(out.linkStatuses) && out.linkStatuses.length === 3) {
@@ -792,34 +817,35 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({
 					session_token: sessionToken,
-					name,
-					email,
-					github_url: githubUrl,
 					lens,
 					problem,
 					solution,
-					repo_ref: repoRef,
 					openedNotes
 				})
 			});
 			const out = await res.json();
 			if (!res.ok) {
-				step2Error = out.error || 'Submission failed.';
+				step2Error = out.error || 'Could not save Step 2.';
 				return;
 			}
+			const firstUnlock = !step2Done;
 			step2Done = true;
-			step2DoneMsg = out.message;
+			editingStep2 = false;
+			persistDraft();
+			if (firstUnlock) {
+				await tick();
+				step3SectionEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+			}
 		} catch {
-			step2Error = 'Network error submitting Step 2. Your draft is saved — please retry.';
+			step2Error = 'Network error saving Step 2. Your draft is saved — please retry.';
 		} finally {
 			stopStopwatch();
 			step2Busy = false;
 		}
 	}
 
-	async function submitStep3(e: SubmitEvent) {
+	async function submitOnPageStep3(e: SubmitEvent) {
 		e.preventDefault();
-		if (!data.ticketContext?.ticket) return;
 		step3Error = null;
 		persistDraft();
 
@@ -838,8 +864,12 @@
 		});
 		try {
 			const fd = new FormData();
-			fd.set('ticket', data.ticketContext.ticket);
-			fd.set('human_answer', humanAnswer);
+			if (sessionToken) fd.set('session_token', sessionToken);
+			fd.set('name', name);
+			fd.set('email', email);
+			fd.set('github_url', githubUrl);
+			fd.set('repo_ref', repoRef);
+			fd.set('opened_notes', String(openedNotes));
 			fd.set('why_air_pollution', whyAirPollution);
 			fd.set('cv_file', cvFile);
 
@@ -853,10 +883,64 @@
 				return;
 			}
 			step3Done = true;
+			step3DoneMsg = out.message;
 			confettiBurst += 1;
 		} catch {
 			step3Error =
-				'Network error uploading your Step 3 response. Your written draft is saved — please try again.';
+				'Network error uploading your application. Your written draft is saved — please try again.';
+		} finally {
+			stopStopwatch();
+			step3Busy = false;
+		}
+	}
+
+	async function submitTicketStep3(e: SubmitEvent) {
+		e.preventDefault();
+		if (!data.ticketContext?.ticket) return;
+		step3Error = null;
+		persistDraft();
+
+		if (!data.ticketContext.alreadyHasCv) {
+			if (essayWords < 50 || essayWords > 230) {
+				step3Error = `Keep your note between 50 and 230 words (target ~200 words; currently ${essayWords}).`;
+				return;
+			}
+			if (!cvFile) {
+				step3Error = 'Attach your CV or portfolio summary as a PDF (max 5 MB).';
+				return;
+			}
+		}
+
+		step3Busy = true;
+		startStopwatch((ms) => {
+			step3ElapsedMs = ms;
+		});
+		try {
+			const fd = new FormData();
+			fd.set('ticket', data.ticketContext.ticket);
+			fd.set('human_answer', humanAnswer);
+			if (!data.ticketContext.alreadyHasCv) {
+				fd.set('why_air_pollution', whyAirPollution);
+			}
+			if (cvFile) {
+				fd.set('cv_file', cvFile);
+			}
+
+			const res = await fetch('/api/step3', {
+				method: 'POST',
+				body: fd
+			});
+			const out = await res.json();
+			if (!res.ok) {
+				step3Error = out.error || 'Could not save your reply.';
+				return;
+			}
+			step3Done = true;
+			step3DoneMsg = out.message;
+			confettiBurst += 1;
+		} catch {
+			step3Error =
+				'Network error saving your reply. Your written draft is saved — please try again.';
 		} finally {
 			stopStopwatch();
 			step3Busy = false;
@@ -1007,7 +1091,7 @@
 					the story clearly enough that a country acts.
 				</p>
 
-				<!-- Wide 8-slide khalido.dev presentation deck -->
+				<!-- Wide 8-slide khalido.dev presentation deck (projector, laptop & phone touch-swipe ready) -->
 				<SlideDeck
 					hawanama={data.hawanama}
 					bind:selectedCityIdx
@@ -1120,15 +1204,16 @@
 								Antigravity) plus Earth Engine and cloud GPU compute.
 							</li>
 							<li>
-								<strong>Real ownership and open science.</strong> Ship live public systems, publish
-								open datasets under CC BY 4.0 / MIT, and co-author research with zero corporate turf
-								politics.
+								<strong>Real ownership, open science, and flexible format.</strong> Paid full-time
+								roles, research fellowships, or scoped collaborations — remote-friendly across
+								Pakistan and beyond (with roots in Lahore), publishing under CC BY 4.0 / MIT with
+								zero corporate turf politics.
 							</li>
 						</ul>
 					</div>
 				</div>
 
-				<!-- Progressive 3-Step Funnel -->
+				<!-- Progressive 3-Step Funnel (All 3 steps filled directly on this page + human follow-up support) -->
 				<section id="apply" class="mt-10 border-t pt-6" style="border-color: var(--border);">
 					<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
 						<h2 style="margin: 0;">help us — talk is cheap, build something useful</h2>
@@ -1143,9 +1228,9 @@
 					</div>
 
 					<p class="mt-0 mb-4 text-xs leading-relaxed" style="color: var(--muted);">
-						No cover letter or CV upfront. Share three specific things worth reading, propose one
-						real problem on our stack, and if there is a fit a human at PAQI emails you a personal
-						follow-up question and your Step 03 link.
+						No cover letter upfront, and no automated rejection box: Step 01 simply checks that your
+						three links are live and specific, you complete all three steps right on this page, and
+						a human at PAQI reads every completed application and portfolio directly.
 					</p>
 
 					<!-- Sticky Candidate Progress & Curiosity HUD -->
@@ -1158,7 +1243,7 @@
 						{step3Done}
 						nextHint={nextActionHint}
 						{draftSavedLabel}
-						canClearDraft={!step2Done && !step3Done}
+						canClearDraft={!step3Done}
 						onClearDraft={clearLocalDraft}
 						signals={{
 							clearedSky: everClearedSky,
@@ -1169,19 +1254,20 @@
 					/>
 
 					{#if data.ticketContext}
+						<!-- Shortlist Human-in-the-Loop Follow-Up Question (also answered directly on this page) -->
 						{#if !data.ticketContext.valid}
 							<div
 								class="rounded-lg border p-4 text-xs"
 								style="border-color: var(--danger); background: var(--surface); color: var(--danger);"
 							>
-								This Step 3 magic link is invalid or not yet approved. Check the URL from your email
-								or start from <a href="/" class="underline">Step 1</a>.
+								This follow-up link is invalid or expired. Check the URL from your email or start
+								directly on <a href="/" class="underline">the main page</a>.
 							</div>
 						{:else}
 							<div class="space-y-5">
 								<div class="ascii-callout space-y-2 text-xs">
 									<div class="flex items-center justify-between">
-										<span style="color: var(--success);">✓ steps 01 &amp; 02 reviewed by PAQI</span>
+										<span style="color: var(--success);">✓ application reviewed by PAQI</span>
 										<span style="color: var(--muted);">{data.ticketContext.email}</span>
 									</div>
 									<div style="color: var(--muted);">
@@ -1198,7 +1284,7 @@
 											class="border-t pt-2 leading-relaxed"
 											style="border-color: var(--border); color: var(--muted);"
 										>
-											<span style="color: var(--accent);">your proposal:</span>
+											<span style="color: var(--accent);">your step 02 summary:</span>
 											{data.ticketContext.problem}
 										</p>
 									{/if}
@@ -1209,18 +1295,13 @@
 										class="rounded-lg border p-4 text-xs leading-relaxed"
 										style="border-color: var(--success); background: var(--surface); color: var(--success);"
 									>
-										✓ Step 3 (human in the loop) complete — 100%. Your reply, note, and PDF are in
-										our candidate pool, and Abid and the team will follow up directly by email.
+										✓ {step3DoneMsg ||
+											'Your reply is saved in our candidate pool — Abid and the PAQI team will follow up directly by email.'}
 									</div>
 								{:else}
-									<form onsubmit={submitStep3} class="ascii-callout space-y-4">
-										<div class="flex flex-wrap items-center justify-between gap-2">
-											<div class="text-xs font-semibold" style="color: var(--warn);">
-												[03 / 03] human in the loop
-											</div>
-											<span class="text-[11px]" style="color: var(--dim);">
-												final step · ~200 words + PDF
-											</span>
+									<form onsubmit={submitTicketStep3} class="ascii-callout space-y-4">
+										<div class="text-xs font-semibold" style="color: var(--warn);">
+											[03 / 03] human in the loop · follow-up from PAQI
 										</div>
 
 										{#if data.ticketContext.humanQuestion}
@@ -1233,7 +1314,10 @@
 												</div>
 												<p style="color: var(--text);">{data.ticketContext.humanQuestion}</p>
 												<label class="mt-3 block">
-													<span class="mb-1 flex items-center justify-between text-[11px]" style="color: var(--muted);">
+													<span
+														class="mb-1 flex items-center justify-between text-[11px]"
+														style="color: var(--muted);"
+													>
 														<span>your reply</span>
 														{#if countWords(humanAnswer) >= 5}
 															<span style="color: var(--success);">✓ reply ready</span>
@@ -1242,7 +1326,7 @@
 													<textarea
 														bind:value={humanAnswer}
 														oninput={persistDraft}
-														rows="3"
+														rows="4"
 														required
 														placeholder="Direct, concrete answer..."
 														class="terminal-input"
@@ -1251,73 +1335,49 @@
 											</div>
 										{/if}
 
-										<div>
-											<label class="block" for="why-air">
-												<span class="mb-1 flex items-center justify-between text-xs">
-													<span>why air pollution, and why you? (~200 words)</span>
-													<span
-														class="tabular-nums"
-														style="color: {essayWords > 230
-															? 'var(--danger)'
-															: essayWords >= 140
-																? 'var(--success)'
-																: essayWords >= 50
-																	? 'var(--accent)'
+										{#if !data.ticketContext.alreadyHasCv}
+											<div>
+												<label class="block" for="ticket-why-air">
+													<span class="mb-1 flex items-center justify-between text-xs">
+														<span>why air pollution, and why you? (~200 words)</span>
+														<span
+															class="tabular-nums"
+															style="color: {essayWords > 230
+																? 'var(--danger)'
+																: essayWords >= 140
+																	? 'var(--success)'
 																	: 'var(--muted)'};"
-													>
-														{essayWords} / 200 words (230 cap)
+														>
+															{essayWords} / 200 words (230 cap)
+														</span>
 													</span>
-												</span>
-												<textarea
-													id="why-air"
-													bind:value={whyAirPollution}
-													oninput={persistDraft}
-													rows="7"
-													required
-													placeholder="Skip generic preamble ('Air pollution is one of the most pressing challenges...'). Tell us plainly why this problem matters to you and one concrete thing you have built or created end-to-end."
-													class="terminal-input"
-												></textarea>
-											</label>
-
-											<!-- Word-budget gauge -->
-											<div class="mt-1.5 h-1 w-full overflow-hidden rounded" style="background: var(--surface-2);">
-												<div
-													class="h-full transition-[width] duration-200"
-													style="width: {Math.min(100, Math.round((essayWords / 200) * 100))}%; background: {essayWords > 230
-														? 'var(--danger)'
-														: essayWords >= 140
-															? 'var(--success)'
-															: 'var(--accent)'};"
-												></div>
+													<textarea
+														id="ticket-why-air"
+														bind:value={whyAirPollution}
+														oninput={persistDraft}
+														rows="7"
+														required
+														placeholder="Tell us plainly why this problem matters to you and one concrete thing you have built or created end-to-end."
+														class="terminal-input"
+													></textarea>
+												</label>
 											</div>
 
-											{#if hasGenericPreamble}
-												<div class="mt-1.5 text-[11px]" style="color: var(--warn);">
-													→ tip: skip generic AI preamble — start directly with a real place, moment, or system you built.
-												</div>
-											{/if}
-										</div>
-
-										<label class="block">
-											<span class="mb-1 flex items-center justify-between text-xs">
-												<span>cv or portfolio summary (PDF, max 5 MB)</span>
-												{#if cvFile}
-													<span style="color: var(--success);">
-														✓ {cvFile.name} ({Math.max(1, Math.round(cvFile.size / 1024))} KB)
-													</span>
-												{/if}
-											</span>
-											<input
-												type="file"
-												accept="application/pdf,.pdf"
-												required
-												onchange={(e) => {
-													const target = e.currentTarget as HTMLInputElement;
-													cvFile = target.files?.[0] ?? null;
-												}}
-												class="terminal-input text-xs"
-											/>
-										</label>
+											<label class="block">
+												<span class="mb-1 block text-xs">
+													cv or portfolio summary (PDF, max 5 MB)
+												</span>
+												<input
+													type="file"
+													accept="application/pdf,.pdf"
+													required
+													onchange={(e) => {
+														cvFile = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
+													}}
+													class="terminal-input text-xs"
+												/>
+											</label>
+										{/if}
 
 										{#if step3Error}
 											<div class="text-xs" style="color: var(--danger);">✗ {step3Error}</div>
@@ -1329,33 +1389,18 @@
 												style="border-color: var(--accent); background: var(--bg);"
 											>
 												<div class="flex items-center justify-between gap-2">
-													<span style="color: var(--text);">
-														Verifying PDF &amp; saving final application — please wait...
-													</span>
+													<span style="color: var(--text);">Saving your reply — please wait...</span>
 													<span class="tabular-nums font-semibold" style="color: var(--accent);">
 														⏱ {formatElapsed(step3ElapsedMs)}
 													</span>
 												</div>
-												<div
-													class="h-1 w-full overflow-hidden rounded"
-													style="background: var(--surface-2);"
-												>
-													<div
-														class="h-full transition-[width] duration-150"
-														style="width: {progressFillPct(step3ElapsedMs, 3)}%; background: var(--accent);"
-													></div>
-												</div>
 											</div>
 										{/if}
 
-										<button
-											type="submit"
-											disabled={step3Busy || essayWords > 230}
-											class="terminal-btn"
-										>
+										<button type="submit" disabled={step3Busy} class="terminal-btn">
 											{step3Busy
-												? `uploading (${formatElapsed(step3ElapsedMs)})...`
-												: 'submit final application →'}
+												? `saving (${formatElapsed(step3ElapsedMs)})...`
+												: 'send reply to PAQI →'}
 										</button>
 									</form>
 								{/if}
@@ -1363,7 +1408,7 @@
 						{/if}
 					{:else}
 						<div class="space-y-4">
-							<!-- STEP 1: Collapses into a clean verified receipt once passed (with [edit picks] toggle) -->
+							<!-- STEP 1: Three things worth reading -->
 							{#if step1Passed && !editingStep1}
 								<div
 									class="ascii-callout space-y-2.5 text-xs"
@@ -1371,9 +1416,9 @@
 								>
 									<div class="flex flex-wrap items-center justify-between gap-2">
 										<span class="font-semibold" style="color: var(--success);">
-											✓ [01 / 03] taste check passed · 3 reading picks verified
+											✓ [01 / 03] 3 reading picks verified
 										</span>
-										{#if !step2Done}
+										{#if !step3Done}
 											<button
 												type="button"
 												onclick={() => (editingStep1 = true)}
@@ -1426,7 +1471,7 @@
 								<div class="ascii-callout space-y-4">
 									<div class="flex flex-wrap items-center justify-between gap-2">
 										<div class="text-xs font-semibold" style="color: var(--warn);">
-											[01 / 03] three things worth reading
+											[01 / 03] what you read — three specific links
 										</div>
 										<div class="flex items-center gap-2.5 text-xs">
 											<span
@@ -1449,9 +1494,9 @@
 									</div>
 
 									<p class="text-xs leading-relaxed" style="color: var(--muted); margin: 0;">
-										Paste 3 specific papers, essays, repositories, tools, or visual stories our team
-										should read (geospatial or satellite ML, SLCPs and atmospheric physics, agentic
-										engineering and evals, visual data journalism, or Pakistan) plus one plain
+										Paste 3 specific papers, essays, repositories, tools, or visual stories worth
+										reading (geospatial or satellite ML, SLCPs and atmospheric science, agentic
+										workflows and evals, visual data journalism, or Pakistan) plus one plain
 										sentence each on why.
 									</p>
 
@@ -1571,89 +1616,80 @@
 								</div>
 							{/if}
 
-							<!-- STEP 2 -->
+							<!-- STEP 2: Open-ended "what you'd build or explore" + craft lens dropdown AFTER the two questions -->
 							{#if step1Passed}
-								<div id="step-02" bind:this={step2SectionEl} class="ascii-callout space-y-4">
-									<div class="flex flex-wrap items-center justify-between gap-2">
-										<div class="text-xs font-semibold" style="color: var(--warn);">
-											[02 / 03] one concrete problem + how you would ship &amp; verify it
-										</div>
-										{#if step2Done}
-											<span class="text-xs" style="color: var(--success);"
-												>✓ queued for human review (75%)</span
-											>
-										{:else}
-											<span class="text-[11px]" style="color: var(--accent);"
-												>unlocked · stage 02</span
-											>
-										{/if}
-									</div>
-
-									{#if step2Done}
-										<div
-											class="space-y-2 rounded border p-3.5 text-xs leading-relaxed"
-											style="border-color: var(--success); background: var(--bg);"
-										>
-											<div class="font-semibold" style="color: var(--success);">
-												✓ {step2DoneMsg ||
-													'Proposal saved. Someone on the PAQI team reads every Step 2 entry directly.'}
-											</div>
-											{#if email}
-												<div style="color: var(--muted);">
-													Next: watch <strong style="color: var(--text);">{email}</strong> for a
-													personal follow-up question from PAQI and your private Step 03 link.
-												</div>
+								{#if step2Done && !editingStep2}
+									<div
+										id="step-02"
+										bind:this={step2SectionEl}
+										class="ascii-callout space-y-2 text-xs"
+										style="border-color: var(--success);"
+									>
+										<div class="flex flex-wrap items-center justify-between gap-2">
+											<span class="font-semibold" style="color: var(--success);">
+												✓ [02 / 03] idea &amp; verification approach saved
+											</span>
+											{#if !step3Done}
+												<button
+													type="button"
+													onclick={() => (editingStep2 = true)}
+													class="cursor-pointer underline decoration-dotted underline-offset-4"
+													style="color: var(--accent);"
+												>
+													edit step 02
+												</button>
 											{/if}
 										</div>
-									{:else}
+										{#if problem}
+											<p class="line-clamp-2 leading-relaxed" style="color: var(--muted); margin: 0;">
+												{problem}
+											</p>
+										{/if}
+									</div>
+								{:else}
+									<div id="step-02" bind:this={step2SectionEl} class="ascii-callout space-y-4">
+										<div class="flex flex-wrap items-center justify-between gap-2">
+											<div class="text-xs font-semibold" style="color: var(--warn);">
+												[02 / 03] what you'd build — or something sharp you've built
+											</div>
+											{#if step2Done}
+												<button
+													type="button"
+													onclick={() => (editingStep2 = false)}
+													class="cursor-pointer text-xs underline"
+													style="color: var(--accent);"
+												>
+													collapse ↑
+												</button>
+											{:else}
+												<span class="text-[11px]" style="color: var(--accent);"
+													>unlocked · stage 02</span
+												>
+											{/if}
+										</div>
+
 										<p class="text-xs leading-relaxed" style="color: var(--muted); margin: 0;">
-											Explore
-											<a href="https://hawanama.org" target="_blank" rel="noopener">hawanama.org</a
-											>,
+											Keep this open-ended: share a question, model, tool, or visual story around
+											air or environmental data you would love to explore with us (feel free to peek
+											at
+											<a href="https://hawanama.org" target="_blank" rel="noopener">hawanama.org</a>
+											or
 											<a href="https://emissions.hawanama.org" target="_blank" rel="noopener"
 												>emissions.hawanama.org</a
-											>,
-											<a href="https://reports.hawanama.org" target="_blank" rel="noopener"
-												>reports.hawanama.org</a
-											>, or
-											<a href="https://pakairquality.com" target="_blank" rel="noopener"
-												>pakairquality.com</a
-											>. Propose one specific capability, satellite or SLCP model, tool, or visual
-											story we should build next.
+											>) — <em>or</em> describe a concrete project you have already built that best
+											shows how you work. Specific PAQI roadmap details come later once we talk.
 										</p>
 
 										<form onsubmit={submitStep2} class="space-y-3.5">
-											<div>
-												<label for="lens" class="mb-1 block text-xs" style="color: var(--muted);">
-													primary craft lens
-												</label>
-												<select
-													id="lens"
-													bind:value={lens}
-													onchange={persistDraft}
-													class="terminal-input text-xs"
-												>
-													<option value="geospatial-ml">
-														Geospatial AI, satellite &amp; multispectral ML
-													</option>
-													<option value="atmospheric-modelling">
-														Near-real-time atmospheric, SLCP &amp; dispersion modelling
-													</option>
-													<option value="agentic-systems">
-														Agentic scientific pipelines, composable tools &amp; evals
-													</option>
-													<option value="visual-storytelling">
-														Visual storytelling, animation, cartography &amp; science communication
-													</option>
-												</select>
-											</div>
-
 											<div>
 												<div
 													class="mb-1 flex justify-between text-xs"
 													style="color: var(--muted);"
 												>
-													<label for="problem">the problem or opportunity</label>
+													<label for="problem"
+														>what would you love to explore, or what is one sharp thing you've
+														built?</label
+													>
 													<span
 														class="tabular-nums"
 														style="color: {problemWords > 150
@@ -1671,10 +1707,13 @@
 													oninput={persistDraft}
 													rows="4"
 													required
-													placeholder="Be concrete: what specific question, blind spot, model gap, or visual story on Hawanama / PakEmis / PAQI should we tackle?"
+													placeholder="An idea you'd want to tackle around satellite/SLCP data, atmospheric models, tools, or visual storytelling — or a real problem you solved recently."
 													class="terminal-input text-xs"
 												></textarea>
-												<div class="mt-1 h-1 w-full overflow-hidden rounded" style="background: var(--surface-2);">
+												<div
+													class="mt-1 h-1 w-full overflow-hidden rounded"
+													style="background: var(--surface-2);"
+												>
 													<div
 														class="h-full transition-[width] duration-200"
 														style="width: {Math.min(100, Math.round((problemWords / 150) * 100))}%; background: {problemWords > 150
@@ -1691,7 +1730,9 @@
 													class="mb-1 flex justify-between text-xs"
 													style="color: var(--muted);"
 												>
-													<label for="solution">how you would build &amp; verify it</label>
+													<label for="solution"
+														>how would you approach (or how did you build) and verify it?</label
+													>
 													<span
 														class="tabular-nums"
 														style="color: {solutionWords > 200
@@ -1709,10 +1750,13 @@
 													oninput={persistDraft}
 													rows="5"
 													required
-													placeholder="Imagery, reanalysis, or tools you would use, how changing the workflow with agents speeds it up, and how you would verify the numbers or narrative."
+													placeholder="Datasets, imagery, code, agents, or visual workflow you would reach for — and how you check that the numbers or narrative actually hold up."
 													class="terminal-input text-xs"
 												></textarea>
-												<div class="mt-1 h-1 w-full overflow-hidden rounded" style="background: var(--surface-2);">
+												<div
+													class="mt-1 h-1 w-full overflow-hidden rounded"
+													style="background: var(--surface-2);"
+												>
 													<div
 														class="h-full transition-[width] duration-200"
 														style="width: {Math.min(100, Math.round((solutionWords / 200) * 100))}%; background: {solutionWords > 200
@@ -1724,89 +1768,33 @@
 												</div>
 											</div>
 
-											<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-												<div>
-													<label
-														for="cand-name"
-														class="mb-1 flex justify-between text-xs"
-														style="color: var(--muted);"
-													>
-														<span>your name</span>
-														{#if name.trim().length >= 2}
-															<span style="color: var(--success);">✓</span>
-														{/if}
-													</label>
-													<input
-														id="cand-name"
-														type="text"
-														required
-														bind:value={name}
-														oninput={persistDraft}
-														placeholder="Name"
-														class="terminal-input text-xs"
-													/>
-												</div>
-												<div>
-													<label
-														for="cand-work"
-														class="mb-1 flex justify-between text-xs"
-														style="color: var(--muted);"
-													>
-														<span>github or portfolio url</span>
-														{#if validWorkUrl}
-															<span style="color: var(--success);">✓</span>
-														{/if}
-													</label>
-													<input
-														id="cand-work"
-														type="url"
-														required
-														bind:value={githubUrl}
-														oninput={persistDraft}
-														placeholder="https://github.com/..."
-														class="terminal-input text-xs"
-													/>
-												</div>
-												<div>
-													<label
-														for="cand-email"
-														class="mb-1 flex justify-between text-xs"
-														style="color: var(--muted);"
-													>
-														<span>email (for step 03 link)</span>
-														{#if validEmail}
-															<span style="color: var(--success);">✓</span>
-														{/if}
-													</label>
-													<input
-														id="cand-email"
-														type="email"
-														required
-														bind:value={email}
-														oninput={persistDraft}
-														placeholder="you@..."
-														class="terminal-input text-xs"
-													/>
-												</div>
-											</div>
-
+											<!-- Craft lens dropdown placed AFTER the two open-ended questions -->
 											<div>
-												<label
-													for="repo-ref"
-													class="mb-1 block text-[11px]"
-													style="color: var(--dim);"
-												>
-													optional: link to a prototype, notebook, visual sketch, or issue/PR on
-													@PakAirQuality
+												<label for="lens" class="mb-1 block text-xs" style="color: var(--muted);">
+													which craft lens fits you best?
 												</label>
-												<input
-													id="repo-ref"
-													type="text"
-													bind:value={repoRef}
-													oninput={persistDraft}
-													placeholder="Optional..."
+												<select
+													id="lens"
+													bind:value={lens}
+													onchange={persistDraft}
 													class="terminal-input text-xs"
-												/>
+												>
+													<option value="geospatial-ml">
+														Geospatial AI, satellite &amp; multispectral ML
+													</option>
+													<option value="atmospheric-modelling">
+														Near-real-time atmospheric, SLCP &amp; dispersion modelling
+													</option>
+													<option value="agentic-systems">
+														Agentic scientific pipelines, data engineering &amp; composable tools
+													</option>
+													<option value="visual-storytelling">
+														Visual storytelling, animation, cartography &amp; design
+													</option>
+													<option value="science-comms">
+														Connecting the dots — science communication, policy &amp; community
+													</option>
+												</select>
 											</div>
 
 											{#if step2Error}
@@ -1832,7 +1820,7 @@
 													>
 														<div
 															class="h-full transition-[width] duration-150"
-															style="width: {progressFillPct(step2ElapsedMs, 5)}%; background: var(--accent);"
+															style="width: {progressFillPct(step2ElapsedMs, 4.5)}%; background: var(--accent);"
 														></div>
 													</div>
 												</div>
@@ -1844,8 +1832,254 @@
 												class="terminal-btn"
 											>
 												{step2Busy
-													? `submitting (${formatElapsed(step2ElapsedMs)})...`
-													: 'send to PAQI for review →'}
+													? `saving (${formatElapsed(step2ElapsedMs)})...`
+													: step2Done
+														? 'update step 02 →'
+														: 'continue to step 03 →'}
+											</button>
+										</form>
+									</div>
+								{/if}
+							{:else}
+								<div
+									class="rounded-lg border border-dashed px-4 py-3 text-xs"
+									style="border-color: var(--border); color: var(--dim);"
+								>
+									[02 / 03] what you'd build — unlocks right here once Step 01 is verified.
+								</div>
+							{/if}
+
+							<!-- STEP 3: Filled DIRECTLY on this page right after Step 2! -->
+							{#if step2Done}
+								<div id="step-03" bind:this={step3SectionEl} class="ascii-callout space-y-4">
+									<div class="flex flex-wrap items-center justify-between gap-2">
+										<div class="text-xs font-semibold" style="color: var(--warn);">
+											[03 / 03] human in the loop — why air pollution, your work &amp; CV
+										</div>
+										{#if step3Done}
+											<span class="text-xs" style="color: var(--success);"
+												>✓ complete (100%)</span
+											>
+										{:else}
+											<span class="text-[11px]" style="color: var(--accent);"
+												>final step · read directly by PAQI</span
+											>
+										{/if}
+									</div>
+
+									{#if step3Done}
+										<div
+											class="space-y-2 rounded border p-3.5 text-xs leading-relaxed"
+											style="border-color: var(--success); background: var(--bg);"
+										>
+											<div class="font-semibold" style="color: var(--success);">
+												✓ {step3DoneMsg ||
+													'Application complete. Your answers and PDF are now in PAQI’s candidate pool.'}
+											</div>
+											<div style="color: var(--muted);">
+												Someone on the PAQI team reads every completed dossier directly. If we
+												shortlist you, we will email
+												{#if email}<strong style="color: var(--text);">{email}</strong>{:else}you{/if}
+												with a personal follow-up question or interview time.
+											</div>
+										</div>
+									{:else}
+										<form onsubmit={submitOnPageStep3} class="space-y-4">
+											<div>
+												<label class="block" for="onpage-why-air">
+													<span class="mb-1 flex items-center justify-between text-xs">
+														<span>why air pollution, and why you? (~200 words)</span>
+														<span
+															class="tabular-nums"
+															style="color: {essayWords > 230
+																? 'var(--danger)'
+																: essayWords >= 140
+																	? 'var(--success)'
+																	: essayWords >= 50
+																		? 'var(--accent)'
+																		: 'var(--muted)'};"
+														>
+															{essayWords} / 200 words (230 cap)
+														</span>
+													</span>
+													<textarea
+														id="onpage-why-air"
+														bind:value={whyAirPollution}
+														oninput={persistDraft}
+														rows="6"
+														required
+														placeholder="Skip generic preamble ('Air pollution is one of the most pressing challenges...'). Tell us plainly why this problem matters to you and what kind of work you want to do."
+														class="terminal-input text-xs"
+													></textarea>
+												</label>
+
+												<div
+													class="mt-1.5 h-1 w-full overflow-hidden rounded"
+													style="background: var(--surface-2);"
+												>
+													<div
+														class="h-full transition-[width] duration-200"
+														style="width: {Math.min(100, Math.round((essayWords / 200) * 100))}%; background: {essayWords > 230
+															? 'var(--danger)'
+															: essayWords >= 140
+																? 'var(--success)'
+																: 'var(--accent)'};"
+													></div>
+												</div>
+
+												{#if hasGenericPreamble}
+													<div class="mt-1.5 text-[11px]" style="color: var(--warn);">
+														→ tip: skip generic AI preamble — start directly with a real place,
+														moment, or system you built.
+													</div>
+												{/if}
+											</div>
+
+											<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+												<div>
+													<label
+														for="cand-name"
+														class="mb-1 flex justify-between text-xs"
+														style="color: var(--muted);"
+													>
+														<span>your name</span>
+														{#if name.trim().length >= 2}
+															<span style="color: var(--success);">✓</span>
+														{/if}
+													</label>
+													<input
+														id="cand-name"
+														type="text"
+														required
+														bind:value={name}
+														oninput={persistDraft}
+														placeholder="Full name"
+														class="terminal-input text-xs"
+													/>
+												</div>
+												<div>
+													<label
+														for="cand-work"
+														class="mb-1 flex justify-between text-xs"
+														style="color: var(--muted);"
+													>
+														<span>github, portfolio, or work url</span>
+														{#if validWorkUrl}
+															<span style="color: var(--success);">✓</span>
+														{/if}
+													</label>
+													<input
+														id="cand-work"
+														type="url"
+														required
+														bind:value={githubUrl}
+														oninput={persistDraft}
+														placeholder="https://..."
+														class="terminal-input text-xs"
+													/>
+												</div>
+												<div>
+													<label
+														for="cand-email"
+														class="mb-1 flex justify-between text-xs"
+														style="color: var(--muted);"
+													>
+														<span>email</span>
+														{#if validEmail}
+															<span style="color: var(--success);">✓</span>
+														{/if}
+													</label>
+													<input
+														id="cand-email"
+														type="email"
+														required
+														bind:value={email}
+														oninput={persistDraft}
+														placeholder="you@..."
+														class="terminal-input text-xs"
+													/>
+												</div>
+											</div>
+
+											<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+												<label class="block">
+													<span class="mb-1 flex items-center justify-between text-xs">
+														<span>cv or portfolio summary (PDF, max 5 MB)</span>
+														{#if cvFile}
+															<span style="color: var(--success);">
+																✓ {Math.max(1, Math.round(cvFile.size / 1024))} KB
+															</span>
+														{/if}
+													</span>
+													<input
+														type="file"
+														accept="application/pdf,.pdf"
+														required
+														onchange={(e) => {
+															cvFile = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
+														}}
+														class="terminal-input text-xs"
+													/>
+												</label>
+
+												<div>
+													<label
+														for="repo-ref"
+														class="mb-1 block text-xs"
+														style="color: var(--muted);"
+													>
+														optional: notebook, visual sketch, or @PakAirQuality link
+													</label>
+													<input
+														id="repo-ref"
+														type="text"
+														bind:value={repoRef}
+														oninput={persistDraft}
+														placeholder="Optional..."
+														class="terminal-input text-xs"
+													/>
+												</div>
+											</div>
+
+											{#if step3Error}
+												<div class="text-xs" style="color: var(--danger);">✗ {step3Error}</div>
+											{/if}
+
+											{#if step3Busy}
+												<div
+													class="space-y-2 rounded border p-3 text-xs"
+													style="border-color: var(--accent); background: var(--bg);"
+													role="status"
+													aria-live="polite"
+												>
+													<div class="flex items-center justify-between gap-2">
+														<span style="color: var(--text);">
+															Verifying PDF &amp; saving your application — please wait...
+														</span>
+														<span class="tabular-nums font-semibold" style="color: var(--accent);">
+															⏱ {formatElapsed(step3ElapsedMs)}
+														</span>
+													</div>
+													<div
+														class="h-1 w-full overflow-hidden rounded"
+														style="background: var(--surface-2);"
+													>
+														<div
+															class="h-full transition-[width] duration-150"
+															style="width: {progressFillPct(step3ElapsedMs, 3)}%; background: var(--accent);"
+														></div>
+													</div>
+												</div>
+											{/if}
+
+											<button
+												type="submit"
+												disabled={step3Busy || essayWords > 230}
+												class="terminal-btn"
+											>
+												{step3Busy
+													? `submitting (${formatElapsed(step3ElapsedMs)})...`
+													: 'submit application to PAQI →'}
 											</button>
 										</form>
 									{/if}
@@ -1855,21 +2089,11 @@
 									class="rounded-lg border border-dashed px-4 py-3 text-xs"
 									style="border-color: var(--border); color: var(--dim);"
 								>
-									[02 / 03] locked — pass Step 01 above to unlock the problem &amp; proposal prompt.
+									[03 / 03] human in the loop — unlocks right here on this page after Step 02 (your
+									~200-word note on why air pollution, contact &amp; work link, and PDF CV — read
+									directly by a human at PAQI).
 								</div>
 							{/if}
-
-							<!-- STEP 3: Human in the loop -->
-							<div
-								class="rounded-lg border border-dashed px-4 py-3 text-xs"
-								style="border-color: {step2Done ? 'var(--accent)' : 'var(--border)'}; color: {step2Done
-									? 'var(--muted)'
-									: 'var(--dim)'};"
-							>
-								[03 / 03] human in the loop — {step2Done
-									? 'your proposal is in PAQI’s review queue; once approved, your email magic link unlocks this final step.'
-									: 'after reading your Step 02 proposal, a human at PAQI emails a signed magic link with a personal follow-up question, a strict 200-word note, and CV upload.'}
-							</div>
 						</div>
 					{/if}
 				</section>

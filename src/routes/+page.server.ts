@@ -30,11 +30,13 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 				hawanama,
 				initialSignals,
 				step1Unlocked: true,
-				step2Submitted: true,
+				step2Unlocked: true,
+				applicationCompleted: row.status === 'COMPLETED' && (!row.human_question || Boolean(row.human_answer)),
 				ticketContext: {
 					valid: true,
 					ticket: ticketParam,
-					completed: row.status === 'COMPLETED',
+					completed: row.status === 'COMPLETED' && (!row.human_question || Boolean(row.human_answer)),
+					alreadyHasCv: Boolean(row.cv_filename && row.why_air_pollution),
 					name: row.name,
 					email: row.email,
 					githubUrl: row.github_url,
@@ -53,11 +55,13 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 			hawanama,
 			initialSignals,
 			step1Unlocked: false,
-			step2Submitted: false,
+			step2Unlocked: false,
+			applicationCompleted: false,
 			ticketContext: {
 				valid: false,
 				ticket: ticketParam,
 				completed: false,
+				alreadyHasCv: false,
 				name: null,
 				email: null,
 				githubUrl: null,
@@ -74,12 +78,14 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 
 	const step1Cookie = verifyToken(cookies.get('hw_step1'), 'step1');
 	let step1Unlocked = false;
-	let step2Submitted = false;
+	let step2Unlocked = false;
+	let applicationCompleted = false;
 	if (step1Cookie?.sub) {
 		const existing = getCandidateById(step1Cookie.sub);
 		if (existing) {
 			step1Unlocked = true;
-			step2Submitted = existing.status !== 'STEP1_PASSED';
+			step2Unlocked = existing.status !== 'STEP1_PASSED' && existing.status !== 'STEP1_FAILED' && existing.status !== 'DRAFT';
+			applicationCompleted = existing.status === 'COMPLETED';
 		}
 	}
 
@@ -87,7 +93,8 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 		hawanama,
 		initialSignals,
 		step1Unlocked,
-		step2Submitted,
+		step2Unlocked,
+		applicationCompleted,
 		ticketContext: null
 	};
 };

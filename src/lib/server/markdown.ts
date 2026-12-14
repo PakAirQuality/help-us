@@ -71,13 +71,13 @@ Our ground-monitoring ingestion is already operational. Across 240 million peopl
 
 - **National — and regional — resonance:** Work on a defining public-health, glacier-security, and climate challenge reaching across Pakistan and the South Asian airshed.
 - **Frontier models and compute, unfiltered:** Direct access to frontier coding, reasoning, and visual models (Claude Code, Codex, Gemini, Google Antigravity) plus Earth Engine and cloud GPU compute.
-- **Real ownership and open science:** Ship live public systems, publish open datasets under CC BY 4.0 / MIT, and co-author research with zero corporate turf politics.
+- **Real ownership, open science, and flexible format:** Paid full-time roles, research fellowships, or scoped collaborations — remote-friendly across Pakistan and beyond (with roots in Lahore), publishing open datasets under CC BY 4.0 / MIT with zero corporate turf politics.
 
-## How to Apply (3 Steps at ${siteUrl}/#apply)
+## How to Apply (All 3 Steps Directly at ${siteUrl}/#apply)
 
-1. **Step 01 — Three things worth reading:** Submit 3 specific URLs and one plain sentence each on why (\`POST ${siteUrl}/api/step1\`).
-2. **Step 02 — One concrete problem + build and verification plan:** Pick a real gap on Hawanama, PakEmis, or PAQI with your name, email, and GitHub or portfolio URL (\`POST ${siteUrl}/api/step2\`).
-3. **Step 03 — Human in the loop:** After a human at PAQI reads your Step 2 proposal, we email a signed magic link (\`/?ticket=<uuid>\`) with a personal follow-up question from us, a strict ~200-word note (230-word hard cap), and PDF CV upload.
+1. **Step 01 — What you read:** Submit 3 specific URLs and one plain sentence each on why (\`POST ${siteUrl}/api/step1\`).
+2. **Step 02 — What you'd build (or something sharp you've built):** Open-ended prompt on an idea you would love to explore around air/environmental data — or a project that shows how you build and verify — followed by your primary craft lens (\`POST ${siteUrl}/api/step2\`).
+3. **Step 03 — Human in the loop:** Completed directly on the page right after Step 02: your ~200-word note on why air pollution (230-word hard cap), name, GitHub/portfolio/work link, email, and PDF CV (\`POST ${siteUrl}/api/step3\`). A human at PAQI reads every completed dossier directly and can send a personal shortlist follow-up question link (\`/?ticket=<uuid>\`) answered on the same page.
 
 ## References & Reading
 

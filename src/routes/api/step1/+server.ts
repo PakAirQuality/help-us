@@ -23,7 +23,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	if (!rl.allowed) {
 		return json(
 			{
-				error: `Too many taste-check attempts. Wait ${rl.retryAfterSec}s before trying again.`
+				error: `Too many verification attempts. Wait ${rl.retryAfterSec}s before trying again.`
 			},
 			{ status: 429 }
 		);

@@ -322,6 +322,7 @@ describe('markdown brief (/index.md & /llms.txt)', () => {
 		expect(ADMIRED_ORGS[0]?.title).toBe('Our World in Data');
 		expect(ADMIRED_ORGS[1]?.title).toBe('Climate TRACE');
 		expect(ADMIRED_ORGS[2]?.title).toBe('Lauri Myllyvirta & CREA');
+		expect(ADMIRED_ORGS[3]?.title).toBe('IIASA');
 
 		// Khalid Omar's two links are folded into a single CRAFT_REFERENCES entry
 		const khalidEntries = CRAFT_REFERENCES.filter((r) => r.author === 'Khalid Omar');

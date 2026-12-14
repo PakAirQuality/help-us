@@ -9,6 +9,7 @@ export type CandidateStatus =
 	| 'DRAFT'
 	| 'STEP1_FAILED'
 	| 'STEP1_PASSED'
+	| 'STEP2_PASSED'
 	| 'PENDING_HUMAN'
 	| 'APPROVED_STEP3'
 	| 'REJECTED'
@@ -269,7 +270,8 @@ export function saveCandidateDraft(params: {
 			if (
 				existing.status !== 'DRAFT' &&
 				existing.status !== 'STEP1_FAILED' &&
-				existing.status !== 'STEP1_PASSED'
+				existing.status !== 'STEP1_PASSED' &&
+				existing.status !== 'STEP2_PASSED'
 			) {
 				return existing.id;
 			}
@@ -401,53 +403,58 @@ export function createStep1Candidate(params: {
 
 export function saveStep2Submission(params: {
 	id: string;
-	name: string;
-	email: string;
-	githubUrl: string;
+	name?: string | null;
+	email?: string | null;
+	githubUrl?: string | null;
 	lens: string;
 	problem: string;
 	solution: string;
-	repoRef: string | null;
+	repoRef?: string | null;
 	score: number;
 	internalNotes: string;
 	inspectedDevtools: boolean;
 	clearedSky: boolean;
 	openedNotes: boolean;
 	foundDeckEgg?: boolean;
+	awaitingOnPageStep3?: boolean;
 }): boolean {
 	const db = getDb();
 	const now = new Date().toISOString();
+	const targetStatus: CandidateStatus = params.awaitingOnPageStep3
+		? 'STEP2_PASSED'
+		: 'PENDING_HUMAN';
 	const result = db
 		.prepare(
 			`UPDATE candidates
 			 SET updated_at = ?,
 			     step2_at = COALESCE(step2_at, ?),
-			     status = 'PENDING_HUMAN',
-			     name = ?,
-			     email = ?,
-			     github_url = ?,
+			     status = CASE WHEN status = 'COMPLETED' THEN 'COMPLETED' ELSE ? END,
+			     name = COALESCE(?, name),
+			     email = COALESCE(?, email),
+			     github_url = COALESCE(?, github_url),
 			     lens = ?,
 			     problem = ?,
 			     solution = ?,
-			     repo_ref = ?,
+			     repo_ref = COALESCE(?, repo_ref),
 			     step2_score = ?,
 			     step2_internal_notes = ?,
 			     inspected_devtools = MAX(inspected_devtools, ?),
 			     cleared_sky = MAX(cleared_sky, ?),
 			     opened_notes = MAX(opened_notes, ?),
 			     found_deck_egg = MAX(found_deck_egg, ?)
-			 WHERE id = ? AND status IN ('STEP1_PASSED', 'PENDING_HUMAN')`
+			 WHERE id = ? AND status IN ('STEP1_PASSED', 'STEP2_PASSED', 'PENDING_HUMAN')`
 		)
 		.run(
 			now,
 			now,
-			params.name,
-			params.email,
-			params.githubUrl,
+			targetStatus,
+			params.name ?? null,
+			params.email ?? null,
+			params.githubUrl ?? null,
 			params.lens,
 			params.problem,
 			params.solution,
-			params.repoRef,
+			params.repoRef ?? null,
 			params.score,
 			params.internalNotes,
 			params.inspectedDevtools ? 1 : 0,
@@ -477,7 +484,7 @@ export function listAdminCandidates(): CandidateRow[] {
 	return getDb()
 		.prepare(
 			`SELECT * FROM candidates
-			 WHERE status NOT IN ('DRAFT', 'STEP1_FAILED', 'STEP1_PASSED')
+			 WHERE status NOT IN ('DRAFT', 'STEP1_FAILED', 'STEP1_PASSED', 'STEP2_PASSED')
 			 ORDER BY
 			   CASE status
 			     WHEN 'PENDING_HUMAN' THEN 0
@@ -494,12 +501,13 @@ export function listInProgressCandidates(): CandidateRow[] {
 	return getDb()
 		.prepare(
 			`SELECT * FROM candidates
-			 WHERE status IN ('STEP1_PASSED', 'STEP1_FAILED', 'DRAFT')
+			 WHERE status IN ('STEP2_PASSED', 'STEP1_PASSED', 'STEP1_FAILED', 'DRAFT')
 			 ORDER BY
 			   CASE status
-			     WHEN 'STEP1_PASSED' THEN 0
-			     WHEN 'STEP1_FAILED' THEN 1
-			     ELSE 2
+			     WHEN 'STEP2_PASSED' THEN 0
+			     WHEN 'STEP1_PASSED' THEN 1
+			     WHEN 'STEP1_FAILED' THEN 2
+			     ELSE 3
 			   END,
 			   updated_at DESC
 			 LIMIT 100`
@@ -635,6 +643,87 @@ export function createManualPoolCandidate(params: {
 	);
 
 	return getCandidateById(id)!;
+}
+
+export function completeOnPageStep3Submission(params: {
+	id: string;
+	name: string;
+	email: string;
+	githubUrl: string;
+	repoRef: string | null;
+	whyAirPollution: string;
+	whyWordCount: number;
+	cvFilename: string;
+	cvOriginalName: string;
+	cvSizeBytes: number;
+	inspectedDevtools: boolean;
+	clearedSky: boolean;
+	openedNotes?: boolean;
+	foundDeckEgg?: boolean;
+}): CandidateRow | null {
+	const db = getDb();
+	const now = new Date().toISOString();
+	const res = db
+		.prepare(
+			`UPDATE candidates
+			 SET updated_at = ?,
+			     status = 'COMPLETED',
+			     name = ?,
+			     email = ?,
+			     github_url = ?,
+			     repo_ref = COALESCE(?, repo_ref),
+			     why_air_pollution = ?,
+			     why_word_count = ?,
+			     cv_filename = ?,
+			     cv_original_name = ?,
+			     cv_size_bytes = ?,
+			     completed_at = COALESCE(completed_at, ?),
+			     inspected_devtools = MAX(inspected_devtools, ?),
+			     cleared_sky = MAX(cleared_sky, ?),
+			     opened_notes = MAX(opened_notes, ?),
+			     found_deck_egg = MAX(found_deck_egg, ?)
+			 WHERE id = ? AND status IN ('STEP2_PASSED', 'PENDING_HUMAN', 'APPROVED_STEP3', 'COMPLETED')`
+		)
+		.run(
+			now,
+			params.name,
+			params.email,
+			params.githubUrl,
+			params.repoRef,
+			params.whyAirPollution,
+			params.whyWordCount,
+			params.cvFilename,
+			params.cvOriginalName,
+			params.cvSizeBytes,
+			now,
+			params.inspectedDevtools ? 1 : 0,
+			params.clearedSky ? 1 : 0,
+			params.openedNotes ? 1 : 0,
+			params.foundDeckEgg ? 1 : 0,
+			params.id
+		);
+	if (Number(res.changes) === 0) return null;
+	return getCandidateById(params.id);
+}
+
+export function saveFollowupReply(params: {
+	ticket: string;
+	humanAnswer: string;
+}): CandidateRow | null {
+	const db = getDb();
+	const now = new Date().toISOString();
+	const res = db
+		.prepare(
+			`UPDATE candidates
+			 SET updated_at = ?,
+			     status = 'COMPLETED',
+			     human_answer = ?,
+			     completed_at = COALESCE(completed_at, ?)
+			 WHERE ticket = ? AND status IN ('APPROVED_STEP3', 'COMPLETED')`
+		)
+		.run(now, params.humanAnswer.trim(), now, params.ticket);
+	if (Number(res.changes) === 0) return null;
+	return getCandidateByTicket(params.ticket);
 }
 
 export function completeStep3Submission(params: {
