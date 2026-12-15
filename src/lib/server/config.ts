@@ -2,7 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { getRequestEvent } from '$app/server';
 import type { CfPlatformEnv } from './cf-types';
 
-const EPHEMERAL_FALLBACK_SECRET = randomBytes(32).toString('hex');
+let ephemeralFallbackSecret: string | null = null;
+function getEphemeralFallbackSecret(): string {
+	if (!ephemeralFallbackSecret) {
+		ephemeralFallbackSecret = randomBytes(32).toString('hex');
+	}
+	return ephemeralFallbackSecret;
+}
 let warnedEphemeralSecret = false;
 
 const KNOWN_PLACEHOLDER_TOKENS = new Set([
@@ -73,7 +79,7 @@ export function getConfig() {
 				'[help-us] WARNING: SESSION_SECRET is unset or uses a placeholder in production; generated an ephemeral per-process secret.'
 			);
 		}
-		sessionSecret = EPHEMERAL_FALLBACK_SECRET;
+		sessionSecret = getEphemeralFallbackSecret();
 	}
 
 	const rawBetterAuthSecret = readEnvStr('BETTER_AUTH_SECRET');

@@ -3,7 +3,15 @@
 	"name": "help-us",
 	"main": ".svelte-kit/cloudflare/_worker.js",
 	"compatibility_date": "2026-08-04",
-	"compatibility_flags": ["nodejs_compat"],
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"observability": {
+		"enabled": true,
+		"traces": {
+			"enabled": true
+		}
+	},
 	"assets": {
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
@@ -18,7 +26,7 @@
 		{
 			"binding": "DB",
 			"database_name": "paqi-help-us",
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "6f322200-0514-4286-89ee-8f8edf2cf886",
 			"migrations_dir": "migrations"
 		}
 	],
