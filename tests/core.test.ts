@@ -10,9 +10,11 @@ import {
 	getAnalyticsSnapshot,
 	recordVisit
 } from '../src/lib/server/analytics';
+import { isAllowedAdminEmail } from '../src/lib/server/auth';
 import { signToken, verifyAdminSecret, verifyToken } from '../src/lib/server/crypto';
 import { escapeXml } from '../src/lib/server/eval';
 import { getClientIp } from '../src/lib/server/ip';
+import { deletePdf, getPdf, putPdf } from '../src/lib/server/storage';
 import { ADMIRED_ORGS, CRAFT_REFERENCES } from '../src/lib/links';
 import { containsSourceSecretCode } from '../src/lib/signals';
 import {
@@ -194,9 +196,23 @@ describe('SSRF guard, URL scheme validation, proxy IP trust, & prompt-boundary e
 		expect(containsSourceSecretCode('', 'Loved this paper (WARONSMOG).')).toBe(true);
 		expect(containsSourceSecretCode('war-on-smog')).toBe(true);
 	});
+
+	it('enforces verified Google SSO domain and exact-email allowlists (fail-closed)', () => {
+		const allowlist = { allowedDomains: ['pakairquality.com'], allowedEmails: ['abid@example.org'] };
+		expect(isAllowedAdminEmail('reviewer@pakairquality.com', true, allowlist)).toBe(true);
+		expect(isAllowedAdminEmail('Abid@Example.ORG', true, allowlist)).toBe(true);
+		expect(isAllowedAdminEmail('stranger@gmail.com', true, allowlist)).toBe(false);
+		expect(isAllowedAdminEmail('reviewer@pakairquality.com', false, allowlist)).toBe(false);
+		expect(
+			isAllowedAdminEmail('reviewer@pakairquality.com', true, {
+				allowedDomains: [],
+				allowedEmails: []
+			})
+		).toBe(false);
+	});
 });
 
-describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
+describe('dual-runtime SQLite/D1 persistence, R2/disk PDF storage & 3-step lifecycle', () => {
 	let tempDir = '';
 
 	beforeAll(() => {
@@ -208,9 +224,19 @@ describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
 		if (tempDir) rmSync(tempDir, { recursive: true, force: true });
 	});
 
-	it('persists drafts, failed Step 1 attempts, and progresses cleanly to Step 3 COMPLETED', () => {
+	it('stores, reads, and deletes PDF resumes via storage adapter', async () => {
+		const sample = new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n');
+		await putPdf('cand1_abcd1234.pdf', sample);
+		const loaded = await getPdf('cand1_abcd1234.pdf');
+		expect(loaded).not.toBeNull();
+		expect(new TextDecoder().decode(loaded!)).toContain('%PDF-1.4');
+		await deletePdf('cand1_abcd1234.pdf');
+		expect(await getPdf('cand1_abcd1234.pdf')).toBeNull();
+	});
+
+	it('persists drafts, failed Step 1 attempts, and progresses cleanly to Step 3 COMPLETED', async () => {
 		// 1. Partial draft saved before submission
-		const draftId = saveCandidateDraft({
+		const draftId = await saveCandidateDraft({
 			links: [
 				{ url: 'https://airqo.net/', why: 'African sensor calibration ML.' },
 				{ url: '', why: '' },
@@ -218,10 +244,10 @@ describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
 			]
 		});
 		expect(draftId).toBeTruthy();
-		expect(listInProgressCandidates()[0]?.status).toBe('DRAFT');
+		expect((await listInProgressCandidates())[0]?.status).toBe('DRAFT');
 
 		// 2. Failed Step 1 attempt is preserved rather than discarded
-		const failedId = upsertStep1Attempt({
+		const failedId = await upsertStep1Attempt({
 			existingDraftId: draftId,
 			passed: false,
 			links: [
@@ -246,10 +272,10 @@ describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
 			openedNotes: false
 		});
 		expect(failedId).toBe(draftId);
-		expect(listInProgressCandidates()[0]?.status).toBe('STEP1_FAILED');
+		expect((await listInProgressCandidates())[0]?.status).toBe('STEP1_FAILED');
 
 		// 3. Passing Step 1 promotes the same candidate record to STEP1_PASSED
-		const id = upsertStep1Attempt({
+		const id = await upsertStep1Attempt({
 			existingDraftId: draftId,
 			passed: true,
 			links: [
@@ -278,13 +304,13 @@ describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
 		expect(id).toBe(draftId);
 
 		// 4. Step 2 draft saved mid-typing, then submitted to PENDING_HUMAN
-		saveCandidateDraft({
+		await saveCandidateDraft({
 			existingId: id,
 			name: 'Amina Tariq',
 			problem: 'Drafting brick kiln detection idea...'
 		});
 
-		const step2Ok = saveStep2Submission({
+		const step2Ok = await saveStep2Submission({
 			id,
 			name: 'Amina Tariq',
 			email: 'amina@example.org',
@@ -304,8 +330,8 @@ describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
 		expect(step2Ok).toBe(true);
 
 		// Subsequent stray draft calls never overwrite PENDING_HUMAN
-		saveCandidateDraft({ existingId: id, problem: 'Should not overwrite submitted proposal' });
-		const queue = listAdminCandidates();
+		await saveCandidateDraft({ existingId: id, problem: 'Should not overwrite submitted proposal' });
+		const queue = await listAdminCandidates();
 		expect(queue).toHaveLength(1);
 		expect(queue[0].status).toBe('PENDING_HUMAN');
 		expect(queue[0].problem).toContain('Sentinel-2');
@@ -314,25 +340,25 @@ describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
 		expect(queue[0].found_deck_egg).toBe(1);
 
 		// 5. Human gate approves & sends Step 3 ticket
-		const approved = approveCandidateForStep3(
+		const approved = await approveCandidateForStep3(
 			id,
 			'How would you handle persistent December cloud/smog cover obscuring optical Sentinel-2 passes?'
 		);
 		expect(approved?.ticket).toBeTruthy();
 
 		// 6. Step 3 draft saved mid-writing before final PDF upload
-		const step3DraftSaved = saveStep3Draft({
+		const step3DraftSaved = await saveStep3Draft({
 			ticket: approved!.ticket,
 			humanAnswer: 'Drafting SAR + TROPOMI fusion reply...',
 			whyAirPollution: 'Halfway through 200-word note...',
 			whyWordCount: 5
 		});
 		expect(step3DraftSaved).toBe(true);
-		expect(getCandidateByTicket(approved!.ticket)?.status).toBe('APPROVED_STEP3');
-		expect(getCandidateByTicket(approved!.ticket)?.human_answer).toContain('TROPOMI');
+		expect((await getCandidateByTicket(approved!.ticket))?.status).toBe('APPROVED_STEP3');
+		expect((await getCandidateByTicket(approved!.ticket))?.human_answer).toContain('TROPOMI');
 
 		// 7. Final Step 3 completion
-		const completed = completeStep3Submission({
+		const completed = await completeStep3Submission({
 			ticket: approved!.ticket,
 			humanAnswer:
 				'Fuse Sentinel-1 SAR backscatter with TROPOMI NO2/SO2 plumes during overcast stretches.',
@@ -350,7 +376,7 @@ describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
 		expect(completed?.step2_at).toBeTruthy();
 
 		// 8. Candidate pool management over time (pool stage, reviewer notes, manual entry & CV attach)
-		const poolUpdated = updateCandidatePoolMeta({
+		const poolUpdated = await updateCandidatePoolMeta({
 			id,
 			poolStage: 'FUTURE_POOL',
 			reviewerNotes: 'Finishes MSc in June — revisit for Sentinel-2 SLCP work.'
@@ -358,7 +384,7 @@ describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
 		expect(poolUpdated?.pool_stage).toBe('FUTURE_POOL');
 		expect(poolUpdated?.reviewer_notes).toContain('Sentinel-2');
 
-		const manual = createManualPoolCandidate({
+		const manual = await createManualPoolCandidate({
 			name: 'Bilal Hassan',
 			email: 'bilal@example.org',
 			githubUrl: 'https://github.com/bilal-example',
@@ -369,14 +395,14 @@ describe('node:sqlite draft persistence & 3-step recruitment lifecycle', () => {
 			reviewerNotes: 'Met at Lahore clean-air briefing.'
 		});
 		expect(manual.pool_stage).toBe('SHORTLIST');
-		const withCv = attachCandidateCv({
+		const withCv = await attachCandidateCv({
 			id: manual.id,
 			cvFilename: `${manual.id}_cv.pdf`,
 			cvOriginalName: 'bilal_portfolio.pdf',
 			cvSizeBytes: 120_000
 		});
 		expect(withCv?.cv_original_name).toBe('bilal_portfolio.pdf');
-		expect(listAdminCandidates()).toHaveLength(2);
+		expect(await listAdminCandidates()).toHaveLength(2);
 	});
 });
 
@@ -467,7 +493,7 @@ describe('zero-dependency privacy-first visitor & funnel analytics', () => {
 		if (tempDir) rmSync(tempDir, { recursive: true, force: true });
 	});
 
-	it('rotates salted visitor hashes daily, attributes sources & Cloudflare geo, and separates bots/.md', () => {
+	it('rotates salted visitor hashes daily, attributes sources & Cloudflare geo, and separates bots/.md', async () => {
 		const hDay1 = computeDailyVisitorHash('203.0.113.42', 'Mozilla/5.0', '2026-12-14', 'sec');
 		const hDay1Repeat = computeDailyVisitorHash('203.0.113.42', 'Mozilla/5.0', '2026-12-14', 'sec');
 		const hDay2 = computeDailyVisitorHash('203.0.113.42', 'Mozilla/5.0', '2026-12-15', 'sec');
@@ -507,19 +533,19 @@ describe('zero-dependency privacy-first visitor & funnel analytics', () => {
 			'cf-ipcountry': 'PK',
 			'cf-ipcity': 'Lahore'
 		});
-		recordVisit({
+		await recordVisit({
 			url: new URL('https://join.hawanama.org/'),
 			headers: lahoreHeaders,
 			ip: '203.0.113.10'
 		});
-		recordVisit({
+		await recordVisit({
 			url: new URL('https://join.hawanama.org/'),
 			headers: lahoreHeaders,
 			ip: '203.0.113.10'
 		});
 
 		// 2. Mobile visitor from London via ?ref=linkedin
-		recordVisit({
+		await recordVisit({
 			url: new URL('https://join.hawanama.org/?ref=linkedin'),
 			headers: new Headers({
 				'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
@@ -530,19 +556,19 @@ describe('zero-dependency privacy-first visitor & funnel analytics', () => {
 		});
 
 		// 3. Markdown brief fetch (/index.md) and crawler bot (excluded from human page totals)
-		recordVisit({
+		await recordVisit({
 			url: new URL('https://join.hawanama.org/index.md'),
 			headers: new Headers({ 'user-agent': 'Claude-User/1.0' }),
 			ip: '198.51.100.99',
 			forceKind: 'markdown'
 		});
-		recordVisit({
+		await recordVisit({
 			url: new URL('https://join.hawanama.org/'),
 			headers: new Headers({ 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)' }),
 			ip: '66.249.66.1'
 		});
 
-		const snap = getAnalyticsSnapshot();
+		const snap = await getAnalyticsSnapshot();
 		expect(snap.totals.allTimeUniques).toBe(2);
 		expect(snap.totals.allTimeViews).toBe(2);
 		expect(snap.totals.todayUniques).toBe(2);

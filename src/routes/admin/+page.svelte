@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { authClient } from '$lib/auth-client';
 	import type { PoolStage } from '$lib/server/db';
 	import { safeExternalHttpUrl } from '$lib/url';
 	import type { PageData } from './$types';
@@ -24,6 +25,7 @@
 
 	let tokenInput = $state('');
 	let loginError = $state<string | null>(null);
+	let googleBusy = $state(false);
 	let busyId = $state<string | null>(null);
 
 	// Candidate pool filters, search, sort & view mode
@@ -187,6 +189,24 @@
 		}
 	}
 
+	async function signInWithGoogle() {
+		loginError = null;
+		googleBusy = true;
+		try {
+			const res = await authClient.signIn.social({
+				provider: 'google',
+				callbackURL: '/admin'
+			});
+			if (res?.error) {
+				loginError = res.error.message || 'Could not start Google sign-in.';
+				googleBusy = false;
+			}
+		} catch {
+			loginError = 'Network error starting Google sign-in.';
+			googleBusy = false;
+		}
+	}
+
 	async function login(e: SubmitEvent) {
 		e.preventDefault();
 		loginError = null;
@@ -205,11 +225,14 @@
 	}
 
 	async function logout() {
-		await fetch('/api/admin/action', {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ action: 'logout' })
-		});
+		await Promise.allSettled([
+			authClient.signOut(),
+			fetch('/api/admin/action', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ action: 'logout' })
+			})
+		]);
 		await invalidateAll();
 	}
 
@@ -368,6 +391,15 @@
 
 		{#if data.authenticated}
 			<div class="flex flex-wrap items-center gap-2 text-xs">
+				{#if data.adminUser}
+					<span
+						class="mono rounded border px-2 py-1 text-[11px]"
+						style="border-color: var(--border); color: var(--muted);"
+						title="Signed in via Better Auth Google SSO"
+					>
+						{data.adminUser.email}
+					</span>
+				{/if}
 				<button
 					type="button"
 					onclick={() => (showManualForm = !showManualForm)}
@@ -402,26 +434,85 @@
 	</header>
 
 	{#if !data.authenticated}
-		<form onsubmit={login} class="ascii-callout mx-auto max-w-md space-y-3">
+		<div class="ascii-callout mx-auto max-w-md space-y-4">
 			<div class="mono text-xs font-semibold" style="color: var(--accent);">
 				┌─ PAQI reviewer sign-in
 			</div>
-			<p class="text-xs" style="color: var(--muted);">
-				Enter <code>ADMIN_TOKEN</code> from your server environment to open the candidate pool,
-				answers, and resume archive.
-			</p>
-			<input
-				type="password"
-				required
-				bind:value={tokenInput}
-				placeholder="ADMIN_TOKEN"
-				class="terminal-input mono text-xs"
-			/>
-			{#if loginError}
-				<div class="mono text-xs" style="color: var(--danger);">✗ {loginError}</div>
+
+			{#if data.deniedEmail}
+				<div
+					class="space-y-2 rounded border p-3 text-xs"
+					style="border-color: var(--danger); background: var(--bg); color: var(--danger);"
+				>
+					<div>
+						✗ Signed in as <strong>{data.deniedEmail}</strong> — this Google account is not on the
+						PAQI reviewer allowlist.
+					</div>
+					<button
+						type="button"
+						onclick={logout}
+						class="mono cursor-pointer underline"
+						style="color: var(--text);"
+					>
+						sign out &amp; switch account →
+					</button>
+				</div>
 			{/if}
-			<button type="submit" class="terminal-btn">unlock candidate pool →</button>
-		</form>
+
+			{#if data.googleConfigured}
+				<p class="text-xs" style="color: var(--muted);">
+					Sign in with an authorised PAQI Google account to open the candidate pool, telemetry,
+					answers, and resume archive.
+				</p>
+				<button
+					type="button"
+					disabled={googleBusy}
+					onclick={signInWithGoogle}
+					class="terminal-btn w-full justify-center"
+				>
+					{googleBusy ? 'redirecting to Google...' : 'continue with Google (PAQI team) →'}
+				</button>
+
+				{#if loginError}
+					<div class="mono text-xs" style="color: var(--danger);">✗ {loginError}</div>
+				{/if}
+
+				<details class="border-t pt-3" style="border-color: var(--border);">
+					<summary class="mono cursor-pointer text-[11px]" style="color: var(--dim);">
+						or sign in with ADMIN_TOKEN
+					</summary>
+					<form onsubmit={login} class="mt-3 space-y-2.5">
+						<input
+							type="password"
+							required
+							bind:value={tokenInput}
+							placeholder="ADMIN_TOKEN"
+							class="terminal-input mono text-xs"
+						/>
+						<button type="submit" class="terminal-btn">unlock with token →</button>
+					</form>
+				</details>
+			{:else}
+				<form onsubmit={login} class="space-y-3">
+					<p class="text-xs" style="color: var(--muted);">
+						Enter <code>ADMIN_TOKEN</code> from your environment to open the candidate pool,
+						answers, and resume archive. (Configure <code>GOOGLE_CLIENT_ID</code> &amp;
+						<code>GOOGLE_CLIENT_SECRET</code> for Google SSO.)
+					</p>
+					<input
+						type="password"
+						required
+						bind:value={tokenInput}
+						placeholder="ADMIN_TOKEN"
+						class="terminal-input mono text-xs"
+					/>
+					{#if loginError}
+						<div class="mono text-xs" style="color: var(--danger);">✗ {loginError}</div>
+					{/if}
+					<button type="submit" class="terminal-btn">unlock candidate pool →</button>
+				</form>
+			{/if}
+		</div>
 	{:else}
 		<!-- Summary metrics strip -->
 		<div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

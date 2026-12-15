@@ -13,7 +13,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 	};
 
 	if (ticketParam) {
-		const row = getCandidateByTicket(ticketParam);
+		const row = await getCandidateByTicket(ticketParam);
 		if (row && (row.status === 'APPROVED_STEP3' || row.status === 'COMPLETED')) {
 			let links: Array<{ url: string; title: string | null; why: string }> = [];
 			try {
@@ -81,7 +81,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 	let step2Unlocked = false;
 	let applicationCompleted = false;
 	if (step1Cookie?.sub) {
-		const existing = getCandidateById(step1Cookie.sub);
+		const existing = await getCandidateById(step1Cookie.sub);
 		if (existing) {
 			step1Unlocked = true;
 			step2Unlocked = existing.status !== 'STEP1_PASSED' && existing.status !== 'STEP1_FAILED' && existing.status !== 'DRAFT';

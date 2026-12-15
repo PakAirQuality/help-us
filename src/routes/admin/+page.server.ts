@@ -1,6 +1,6 @@
 import { getAnalyticsSnapshot } from '$lib/server/analytics';
+import { resolveAdminAuth } from '$lib/server/auth';
 import { getConfig } from '$lib/server/config';
-import { verifyToken } from '$lib/server/crypto';
 import {
 	listAdminCandidates,
 	listInProgressCandidates,
@@ -25,24 +25,39 @@ function hydrateRows(rows: CandidateRow[], siteUrl: string) {
 	});
 }
 
-export const load: PageServerLoad = async ({ cookies }) => {
-	const authed = Boolean(verifyToken(cookies.get('hw_admin'), 'admin'));
-	if (!authed) {
+export const load: PageServerLoad = async (event) => {
+	const cfg = getConfig();
+	const auth = await resolveAdminAuth(event);
+
+	if (!auth.authenticated) {
 		return {
 			authenticated: false,
-			siteUrl: getConfig().publicSiteUrl,
+			authMethod: null,
+			adminUser: null,
+			deniedEmail: auth.deniedEmail,
+			googleConfigured: auth.googleConfigured,
+			siteUrl: cfg.publicSiteUrl,
 			analytics: null,
 			candidates: [],
 			inProgress: []
 		};
 	}
 
-	const cfg = getConfig();
+	const [analytics, rawCandidates, rawInProgress] = await Promise.all([
+		getAnalyticsSnapshot(),
+		listAdminCandidates(),
+		listInProgressCandidates()
+	]);
+
 	return {
 		authenticated: true,
+		authMethod: auth.method,
+		adminUser: auth.user,
+		deniedEmail: null,
+		googleConfigured: auth.googleConfigured,
 		siteUrl: cfg.publicSiteUrl,
-		analytics: getAnalyticsSnapshot(),
-		candidates: hydrateRows(listAdminCandidates(), cfg.publicSiteUrl),
-		inProgress: hydrateRows(listInProgressCandidates(), cfg.publicSiteUrl)
+		analytics,
+		candidates: hydrateRows(rawCandidates, cfg.publicSiteUrl),
+		inProgress: hydrateRows(rawInProgress, cfg.publicSiteUrl)
 	};
 };

@@ -1,0 +1,38 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "help-us",
+	"main": ".svelte-kit/cloudflare/_worker.js",
+	"compatibility_date": "2026-08-04",
+	"compatibility_flags": ["nodejs_compat"],
+	"assets": {
+		"binding": "ASSETS",
+		"directory": ".svelte-kit/cloudflare"
+	},
+	"routes": [
+		{
+			"pattern": "help-us.hawanama.org",
+			"custom_domain": true
+		}
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "paqi-help-us",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "UPLOADS",
+			"bucket_name": "paqi-help-us-uploads"
+		}
+	],
+	"vars": {
+		"PUBLIC_SITE_URL": "https://help-us.hawanama.org",
+		"GEMINI_MODEL": "gemini-4-hydrogen",
+		"HAWANAMA_API_BASE": "https://hawanama-152782825429.asia-south1.run.app/api/v1",
+		"MAIL_FROM": "PAQI / Hawanama <noreply@hawanama.org>",
+		"ADMIN_ALLOWED_DOMAINS": "pakairquality.com"
+	}
+}

@@ -1,6 +1,8 @@
 .DS_Store
 node_modules/
 .svelte-kit/
+.wrangler/
+.dev.vars
 build/
 data/
 .env

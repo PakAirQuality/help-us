@@ -48,7 +48,7 @@ export const POST: RequestHandler = async (event) => {
 		);
 	}
 
-	const existing = getCandidateById(verified.sub);
+	const existing = await getCandidateById(verified.sub);
 	if (!existing) {
 		return json({ error: 'Session expired. Please re-run Step 1.' }, { status: 403 });
 	}
@@ -106,7 +106,7 @@ export const POST: RequestHandler = async (event) => {
 	const clearedSky = Boolean(verifyToken(cookies.get('hw_sky'), 'sky'));
 	const foundDeckEgg = Boolean(verifyToken(cookies.get('hw_deck_egg'), 'deck_egg'));
 
-	const saved = saveStep2Submission({
+	const saved = await saveStep2Submission({
 		id: existing.id,
 		name,
 		email,

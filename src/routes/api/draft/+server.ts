@@ -51,7 +51,7 @@ export const POST: RequestHandler = async (event) => {
 	// Step 3 draft sync (authenticated by secret ticket)
 	if (typeof body.ticket === 'string' && body.ticket.trim()) {
 		const why = cleanStr(body.why_air_pollution, 4000);
-		const saved = saveStep3Draft({
+		const saved = await saveStep3Draft({
 			ticket: body.ticket.trim(),
 			humanAnswer: cleanStr(body.human_answer, 2500),
 			whyAirPollution: why,
@@ -88,7 +88,7 @@ export const POST: RequestHandler = async (event) => {
 	const foundDeckEgg = Boolean(verifyToken(cookies.get('hw_deck_egg'), 'deck_egg'));
 
 	const rawGithub = cleanDraftUrl(body.github_url, 400);
-	const id = saveCandidateDraft({
+	const id = await saveCandidateDraft({
 		existingId,
 		links,
 		name: cleanStr(body.name, 120),

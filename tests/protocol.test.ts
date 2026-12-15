@@ -108,9 +108,9 @@ describe('rebuild protocol: direct on-page 3-step completion + human shortlist f
 		if (tempDir) rmSync(tempDir, { recursive: true, force: true });
 	});
 
-	it('completes Step 1 -> Step 2 -> on-page Step 3 -> shortlist follow-up question & reply', () => {
+	it('completes Step 1 -> Step 2 -> on-page Step 3 -> shortlist follow-up question & reply', async () => {
 		// Step 1 on page
-		const id = upsertStep1Attempt({
+		const id = await upsertStep1Attempt({
 			passed: true,
 			links: [
 				{
@@ -136,7 +136,7 @@ describe('rebuild protocol: direct on-page 3-step completion + human shortlist f
 		});
 
 		// Step 2 on page (open-ended, unlocks Step 3 right on the page without needing email/CV yet)
-		const s2 = saveStep2Submission({
+		const s2 = await saveStep2Submission({
 			id,
 			lens: 'atmospheric-modelling',
 			problem: 'Explore winter inversion depth vs black carbon transport toward northern glaciers.',
@@ -151,10 +151,10 @@ describe('rebuild protocol: direct on-page 3-step completion + human shortlist f
 		});
 		expect(s2).toBe(true);
 		// While in STEP2_PASSED (before Step 3 submit), candidate is still in-progress rather than submitted
-		expect(listAdminCandidates()).toHaveLength(0);
+		expect(await listAdminCandidates()).toHaveLength(0);
 
 		// Step 3 filled directly on the same page (including WARONSMOG from HTML source inspection)
-		const completed = completeOnPageStep3Submission({
+		const completed = await completeOnPageStep3Submission({
 			id,
 			name: 'Zainab Malik',
 			email: 'zainab@example.org',
@@ -172,18 +172,18 @@ describe('rebuild protocol: direct on-page 3-step completion + human shortlist f
 		});
 		expect(completed?.status).toBe('COMPLETED');
 		expect(completed?.used_secret_code).toBe(1);
-		expect(listAdminCandidates()).toHaveLength(1);
-		expect(listAdminCandidates()[0]?.cv_original_name).toBe('zainab_cv.pdf');
+		expect(await listAdminCandidates()).toHaveLength(1);
+		expect((await listAdminCandidates())[0]?.cv_original_name).toBe('zainab_cv.pdf');
 
 		// PAQI shortlists Zainab in /admin and sends a custom follow-up question link
-		const followup = approveCandidateForStep3(
+		const followup = await approveCandidateForStep3(
 			id,
 			'How would you validate ERA5 boundary-layer height against radiosonde or lidar profiles over Lahore?'
 		);
 		expect(followup?.ticket).toBeTruthy();
 
 		// Zainab answers the follow-up question directly on /?ticket=... without re-uploading her CV
-		const replied = saveFollowupReply({
+		const replied = await saveFollowupReply({
 			ticket: followup!.ticket,
 			humanAnswer: 'Cross-check against CALIPSO / EarthCARE backscatter profiles and airport soundings.'
 		});

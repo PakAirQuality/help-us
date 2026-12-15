@@ -6,12 +6,18 @@ import { renderPageMarkdown } from '$lib/server/markdown';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async (event) => {
-	recordVisit({
+	const visitWork = recordVisit({
 		url: event.url,
 		headers: event.request.headers,
 		ip: getClientIp(event),
 		forceKind: 'markdown'
 	});
+	const ctx = event.platform?.ctx ?? event.platform?.context;
+	if (ctx && typeof ctx.waitUntil === 'function') {
+		ctx.waitUntil(visitWork);
+	} else {
+		await visitWork;
+	}
 
 	const hawanama = await getHawanamaSnapshot();
 	const md = renderPageMarkdown(hawanama, getConfig().publicSiteUrl);

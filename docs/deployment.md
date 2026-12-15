@@ -1,54 +1,70 @@
-# Production Hosting & `/admin` Operations
+# Cloudflare Deployment (`help-us.hawanama.org`)
 
-## 1. Where to Host (Cloudflare Architecture Options)
+`help-us` runs natively on **Cloudflare Workers** (`@sveltejs/adapter-cloudflare` + `wrangler.jsonc`) with **Cloudflare D1** (SQLite database), **Cloudflare R2** (uploaded PDF resumes), and **Better Auth Google SSO** for `/admin`.
 
-`help-us` stores candidate records and visitor analytics in `node:sqlite` (`DATA_DIR/help-us.db`, WAL mode) and saves uploaded PDF resumes in `DATA_DIR/uploads/*.pdf`.
+## 1. One-Time Workstation Setup
 
-### Option A — Cloudflare Edge + Single Docker Container (Zero Code Changes, Recommended)
+```bash
+brew install wrangler
+/Users/ao/.local/bin/uv tool install --python 3.15 kotools
+wrangler login
+```
 
-Keep **Cloudflare** in front (DNS, CDN/WAF, `CF-IPCountry` / `CF-IPCity` geo headers, and **Cloudflare Zero Trust Access** on `/admin`) while running the included `Dockerfile` on a container host with a persistent `/data` volume:
+In `~/.config/ko/config.toml`:
+```toml
+[publish]
+domain = "hawanama.org"   # or "" if publishing to *.workers.dev first
+```
 
-1. **Fly.io (~$3–5/mo, real block storage for SQLite WAL):**
-   - Region `sin` (Singapore) or `bom` (Mumbai), 1 GB persistent volume mounted at `/data`, `min_machines_running = 1` (single writer for SQLite).
-2. **Railway (~$5/mo, push-to-deploy from GitHub):**
-   - Connect `PakAirQuality/help-us`, attach a Railway Volume mounted at `/data`, set env vars, and every push to `main` runs `npm run verify` inside `Dockerfile` before going live.
-3. **Existing PAQI Linux VM:**
-   ```bash
-   docker build -t paqi-help-us .
-   docker run -d --restart unless-stopped \
-     -p 127.0.0.1:3000:3000 \
-     --env-file .env \
-     -v /var/lib/paqi-help-us:/data \
-     paqi-help-us
-   ```
-   *(Note on Google Cloud Run: while Hawanama's stateless API runs on Cloud Run, SQLite WAL locking should use real block storage like Fly.io, Railway, or a VM rather than a GCS FUSE bucket mount.)*
+## 2. One-Time Cloudflare Resource Setup (`D1` + `R2` + DNS)
 
-### Option B — 100% Serverless Cloudflare Workers + D1 + R2 (Optional Future Port)
+Make sure `hawanama.org` is an active zone in the Cloudflare account you logged into, then create the D1 database and R2 bucket:
 
-Standard Cloudflare Pages/Workers do not have a local POSIX disk for `node:sqlite` or `/data/uploads/*.pdf`. If PAQI ever wants zero containers to run, swap `@sveltejs/adapter-node` for `@sveltejs/adapter-cloudflare`, bind a **Cloudflare D1** database (serverless SQLite) for `candidates` + `visits`, and bind a **Cloudflare R2** bucket for PDF resumes.
+```bash
+cd ~/code/paqi/help-us
 
-## 2. Cloudflare DNS & Visitor Location Headers
+# 1. Create the D1 SQLite database and paste the returned UUID into wrangler.jsonc
+npx wrangler d1 create paqi-help-us
 
-1. Point `join.hawanama.org` (or `help.pakairquality.com`) to your container host with **Proxy status: Proxied (orange cloud)**.
-2. In Cloudflare Dashboard → **Rules → Settings (Managed Transforms)**, enable **"Add visitor location headers"** so Cloudflare sends both `CF-IPCountry` and `CF-IPCity` to the built-in `/admin` visitor tracker.
+# 2. Apply the initial schema (candidates + visits tables)
+npm run d1:migrate:remote
 
-## 3. Locking Down `/admin` (Two Independent Layers)
+# 3. Create the private R2 bucket for uploaded PDF resumes
+npx wrangler r2 bucket create paqi-help-us-uploads
+```
 
-1. **Edge Layer — Cloudflare Zero Trust Access (Free up to 50 users):**
-   - In Cloudflare **Zero Trust → Access → Applications → Add an application → Self-hosted**, protect:
-     - `join.hawanama.org/admin*`
-     - `join.hawanama.org/api/admin*`
-   - Add an **Allow** policy permitting only `@pakairquality.com` (Google Workspace SSO or email OTP). Public traffic never reaches `/admin`, while `/` and `/api/step1..3` remain open to applicants.
-2. **Application Layer — `ADMIN_TOKEN` + `SESSION_SECRET`:**
-   - Generate two independent 32-byte secrets (`openssl rand -hex 32`) and configure:
-     - `NODE_ENV=production`
-     - `PUBLIC_SITE_URL=https://join.hawanama.org`
-     - `ADMIN_TOKEN=<64-hex-chars-1>`
-     - `SESSION_SECRET=<64-hex-chars-2>`
-     - `GEMINI_API_KEY=<key>`
-     - `NOTIFY_EMAIL=info@pakairquality.com` + `BREVO_API_KEY` (or `SMTP_*`)
+Update `database_id` in `wrangler.jsonc` with the UUID printed by step 1.
 
-## 4. Backups & Exports
+## 3. Configure Google OAuth & Worker Secrets
 
-- All persistent state lives in `/data/help-us.db` and `/data/uploads/*.pdf`.
-- From `/admin`, click **`export CSV ↓`** or **`JSON ↓`** (`/api/admin/export`) at any time to download the complete candidate pool snapshot.
+1. In **Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID (Web application)**:
+   - Authorized JavaScript origins: `https://help-us.hawanama.org`
+   - Authorized redirect URIs: `https://help-us.hawanama.org/api/auth/callback/google`
+2. Store production secrets encrypted in Cloudflare Workers (`wrangler secret put`):
+
+```bash
+npx wrangler secret put BETTER_AUTH_SECRET   # openssl rand -hex 32
+npx wrangler secret put SESSION_SECRET       # openssl rand -hex 32
+npx wrangler secret put ADMIN_TOKEN          # openssl rand -hex 32 (CLI / backup login)
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+npx wrangler secret put GEMINI_API_KEY
+npx wrangler secret put BREVO_API_KEY        # or RESEND_API_KEY
+npx wrangler secret put NOTIFY_EMAIL         # e.g. info@pakairquality.com
+# Optional exact emails beyond @pakairquality.com:
+npx wrangler secret put ADMIN_ALLOWED_EMAILS # e.g. abid@gmail.com,reviewer@example.org
+```
+
+*(Note: in Cloudflare Dashboard → Rules → Settings → Managed Transforms, toggle **"Add visitor location headers"** so Cloudflare attaches `CF-IPCity` alongside `CF-IPCountry` for `/admin` telemetry.)*
+
+## 4. Deploy & Update
+
+```bash
+# Option 1: full check + unit tests + build + deploy
+npm run deploy
+
+# Option 2: using ko publish (build first, then publish to help-us.hawanama.org)
+npm run build && ko publish ~/code/paqi/help-us
+```
+
+Cloudflare automatically provisions the SSL certificate and DNS record for **`https://help-us.hawanama.org`**.

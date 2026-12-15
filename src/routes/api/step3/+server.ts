@@ -1,5 +1,3 @@
-import { unlink, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
 import { json } from '@sveltejs/kit';
 import { getConfig } from '$lib/server/config';
 import { mintId, verifyToken } from '$lib/server/crypto';
@@ -8,12 +6,12 @@ import {
 	completeStep3Submission,
 	getCandidateById,
 	getCandidateByTicket,
-	getUploadsDir,
 	saveFollowupReply
 } from '$lib/server/db';
 import { getClientIp } from '$lib/server/ip';
 import { sendMail } from '$lib/server/mail';
 import { checkRateLimit } from '$lib/server/ratelimit';
+import { deletePdf, putPdf } from '$lib/server/storage';
 import { safeExternalHttpUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
 
@@ -28,18 +26,24 @@ function countWords(text: string): number {
 
 async function validateAndStorePdf(
 	candidateId: string,
-	buf: Buffer,
+	bytes: Uint8Array,
 	previousFilename?: string | null
 ): Promise<string | null> {
-	if (buf.subarray(0, 5).toString('ascii') !== '%PDF-') {
+	if (
+		bytes.byteLength < 5 ||
+		bytes[0] !== 0x25 || // %
+		bytes[1] !== 0x50 || // P
+		bytes[2] !== 0x44 || // D
+		bytes[3] !== 0x46 || // F
+		bytes[4] !== 0x2d // -
+	) {
 		return null;
 	}
-	const cleanId = basename(candidateId).replace(/[^a-zA-Z0-9_-]/g, '');
+	const cleanId = candidateId.replace(/[^a-zA-Z0-9_-]/g, '');
 	const safeStoredName = `${cleanId}_${mintId().slice(0, 8)}.pdf`;
-	const uploadsDir = getUploadsDir();
-	await writeFile(join(uploadsDir, safeStoredName), buf, { mode: 0o600 });
+	await putPdf(safeStoredName, bytes);
 	if (previousFilename && previousFilename !== safeStoredName) {
-		await unlink(join(uploadsDir, basename(previousFilename))).catch(() => {});
+		await deletePdf(previousFilename);
 	}
 	return safeStoredName;
 }
@@ -74,7 +78,7 @@ export const POST: RequestHandler = async (event) => {
 	// Branch 1: Ticket-based follow-up reply (or legacy magic-link Step 3 completion)
 	const ticket = String(form.get('ticket') || '').trim();
 	if (ticket) {
-		const candidate = getCandidateByTicket(ticket);
+		const candidate = await getCandidateByTicket(ticket);
 		if (!candidate || (candidate.status !== 'APPROVED_STEP3' && candidate.status !== 'COMPLETED')) {
 			return json({ error: 'Invalid or unapproved follow-up link.' }, { status: 403 });
 		}
@@ -88,7 +92,7 @@ export const POST: RequestHandler = async (event) => {
 		const cvEntry = form.get('cv_file');
 		const hasNewCv = cvEntry instanceof File && cvEntry.size > 0;
 		if (candidate.cv_filename && candidate.why_air_pollution && !hasNewCv) {
-			const updated = saveFollowupReply({
+			const updated = await saveFollowupReply({
 				ticket,
 				humanAnswer: humanAnswerRaw
 			});
@@ -135,20 +139,20 @@ export const POST: RequestHandler = async (event) => {
 			return json({ error: 'PDF exceeds the 5 MB limit.' }, { status: 400 });
 		}
 
-		const buf = Buffer.from(await cvEntry.arrayBuffer());
-		const safeStoredName = await validateAndStorePdf(candidate.id, buf, candidate.cv_filename);
+		const bytes = new Uint8Array(await cvEntry.arrayBuffer());
+		const safeStoredName = await validateAndStorePdf(candidate.id, bytes, candidate.cv_filename);
 		if (!safeStoredName) {
 			return json({ error: 'Uploaded file must be a valid PDF document.' }, { status: 400 });
 		}
 
-		const updated = completeStep3Submission({
+		const updated = await completeStep3Submission({
 			ticket,
 			humanAnswer: humanAnswerRaw || null,
 			whyAirPollution,
 			whyWordCount: wordCount,
 			cvFilename: safeStoredName,
 			cvOriginalName: cvEntry.name.slice(0, 160),
-			cvSizeBytes: buf.byteLength,
+			cvSizeBytes: bytes.byteLength,
 			inspectedDevtools,
 			clearedSky,
 			foundDeckEgg
@@ -192,7 +196,7 @@ export const POST: RequestHandler = async (event) => {
 		);
 	}
 
-	const existing = getCandidateById(verified.sub);
+	const existing = await getCandidateById(verified.sub);
 	if (!existing || (!existing.problem && existing.status === 'STEP1_PASSED')) {
 		return json({ error: 'Complete Step 2 above first.' }, { status: 400 });
 	}
@@ -242,13 +246,13 @@ export const POST: RequestHandler = async (event) => {
 		return json({ error: 'PDF exceeds the 5 MB limit.' }, { status: 400 });
 	}
 
-	const buf = Buffer.from(await cvEntry.arrayBuffer());
-	const safeStoredName = await validateAndStorePdf(existing.id, buf, existing.cv_filename);
+	const bytes = new Uint8Array(await cvEntry.arrayBuffer());
+	const safeStoredName = await validateAndStorePdf(existing.id, bytes, existing.cv_filename);
 	if (!safeStoredName) {
 		return json({ error: 'Uploaded file must be a valid PDF document.' }, { status: 400 });
 	}
 
-	const completed = completeOnPageStep3Submission({
+	const completed = await completeOnPageStep3Submission({
 		id: existing.id,
 		name,
 		email,
@@ -258,7 +262,7 @@ export const POST: RequestHandler = async (event) => {
 		whyWordCount: wordCount,
 		cvFilename: safeStoredName,
 		cvOriginalName: cvEntry.name.slice(0, 160),
-		cvSizeBytes: buf.byteLength,
+		cvSizeBytes: bytes.byteLength,
 		inspectedDevtools,
 		clearedSky,
 		openedNotes,

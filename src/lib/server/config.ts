@@ -1,8 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { getRequestEvent } from '$app/server';
+import type { CfPlatformEnv } from './cf-types';
 
-let envLoaded = false;
 const EPHEMERAL_FALLBACK_SECRET = randomBytes(32).toString('hex');
 let warnedEphemeralSecret = false;
 
@@ -22,26 +21,46 @@ export function isWeakOrDefaultSecret(val: string | undefined | null): boolean {
 	return KNOWN_PLACEHOLDER_TOKENS.has(trimmed.toLowerCase());
 }
 
-function ensureEnv() {
-	if (envLoaded) return;
-	envLoaded = true;
-	const envPath = resolve(process.cwd(), '.env');
-	if (existsSync(envPath) && typeof process.loadEnvFile === 'function') {
-		try {
-			process.loadEnvFile(envPath);
-		} catch {
-			// Ignore if already loaded or malformed line in dev
-		}
+export function getPlatformEnv(): CfPlatformEnv | undefined {
+	try {
+		return getRequestEvent()?.platform?.env;
+	} catch {
+		return undefined;
 	}
 }
 
+function readEnvStr(key: string): string {
+	const plat = getPlatformEnv();
+	const fromPlat = plat?.[key];
+	if (typeof fromPlat === 'string') return fromPlat.trim();
+	if (typeof process !== 'undefined' && process.env && typeof process.env[key] === 'string') {
+		return process.env[key]!.trim();
+	}
+	return '';
+}
+
+function hasEnvKey(key: string): boolean {
+	const plat = getPlatformEnv();
+	if (plat && typeof plat[key] === 'string') return true;
+	return typeof process !== 'undefined' && Boolean(process.env && key in process.env);
+}
+
+function parseCsvList(raw: string): string[] {
+	return raw
+		.split(',')
+		.map((s) => s.trim().toLowerCase())
+		.filter(Boolean);
+}
+
 export function getConfig() {
-	ensureEnv();
-	const isProd = process.env.NODE_ENV === 'production';
-	const rawAdminToken = process.env.ADMIN_TOKEN?.trim() || '';
+	const nodeEnv = readEnvStr('NODE_ENV');
+	const publicUrlRaw = readEnvStr('PUBLIC_SITE_URL') || 'http://localhost:5173';
+	const isProd = nodeEnv === 'production' || publicUrlRaw.startsWith('https://');
+
+	const rawAdminToken = readEnvStr('ADMIN_TOKEN');
 	const adminToken = rawAdminToken || (isProd ? '' : 'dev-admin-token-change-me');
 
-	const rawSessionSecret = process.env.SESSION_SECRET?.trim() || '';
+	const rawSessionSecret = readEnvStr('SESSION_SECRET');
 	let sessionSecret: string;
 	if (rawSessionSecret && (!isProd || !isWeakOrDefaultSecret(rawSessionSecret))) {
 		sessionSecret = rawSessionSecret;
@@ -57,27 +76,38 @@ export function getConfig() {
 		sessionSecret = EPHEMERAL_FALLBACK_SECRET;
 	}
 
+	const rawBetterAuthSecret = readEnvStr('BETTER_AUTH_SECRET');
+	const betterAuthSecret =
+		rawBetterAuthSecret && (!isProd || !isWeakOrDefaultSecret(rawBetterAuthSecret))
+			? rawBetterAuthSecret
+			: sessionSecret;
+
+	const rawAllowedDomains = readEnvStr('ADMIN_ALLOWED_DOMAINS');
+	const adminAllowedDomains = hasEnvKey('ADMIN_ALLOWED_DOMAINS')
+		? parseCsvList(rawAllowedDomains)
+		: ['pakairquality.com'];
+	const adminAllowedEmails = parseCsvList(readEnvStr('ADMIN_ALLOWED_EMAILS'));
+
 	return {
 		isProd,
-		publicSiteUrl: (process.env.PUBLIC_SITE_URL?.trim() || 'http://localhost:5173').replace(
-			/\/+$/,
-			''
-		),
-		geminiApiKey: process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim() || '',
-		geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen',
+		publicSiteUrl: publicUrlRaw.replace(/\/+$/, ''),
+		geminiApiKey: readEnvStr('GEMINI_API_KEY') || readEnvStr('GOOGLE_API_KEY'),
+		geminiModel: readEnvStr('GEMINI_MODEL') || 'gemini-4-hydrogen',
 		adminToken,
 		sessionSecret,
-		dataDir: resolve(process.cwd(), process.env.DATA_DIR?.trim() || './data'),
+		betterAuthSecret,
+		googleClientId: readEnvStr('GOOGLE_CLIENT_ID'),
+		googleClientSecret: readEnvStr('GOOGLE_CLIENT_SECRET'),
+		adminAllowedDomains,
+		adminAllowedEmails,
+		dataDir: readEnvStr('DATA_DIR') || './data',
 		hawanamaApiBase: (
-			process.env.HAWANAMA_API_BASE?.trim() ||
+			readEnvStr('HAWANAMA_API_BASE') ||
 			'https://hawanama-152782825429.asia-south1.run.app/api/v1'
 		).replace(/\/+$/, ''),
-		notifyEmail: process.env.NOTIFY_EMAIL?.trim() || '',
-		mailFrom: process.env.MAIL_FROM?.trim() || 'PAQI / Hawanama <noreply@hawanama.org>',
-		brevoApiKey: process.env.BREVO_API_KEY?.trim() || '',
-		smtpHost: process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
-		smtpPort: Number(process.env.SMTP_PORT || 465),
-		smtpUser: process.env.SMTP_USER?.trim() || '',
-		smtpPass: process.env.SMTP_PASS?.trim() || ''
+		notifyEmail: readEnvStr('NOTIFY_EMAIL'),
+		mailFrom: readEnvStr('MAIL_FROM') || 'PAQI / Hawanama <noreply@hawanama.org>',
+		brevoApiKey: readEnvStr('BREVO_API_KEY'),
+		resendApiKey: readEnvStr('RESEND_API_KEY')
 	};
 }

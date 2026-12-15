@@ -90,7 +90,7 @@ export const POST: RequestHandler = async (event) => {
 		null;
 
 	// Save every Step 1 attempt (both passes and fails) so nothing entered is discarded
-	const candidateId = upsertStep1Attempt({
+	const candidateId = await upsertStep1Attempt({
 		existingDraftId: existingDraft,
 		passed: evaluation.pass,
 		links: submittedLinks,

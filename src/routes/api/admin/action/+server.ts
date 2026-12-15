@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
+import { resolveAdminAuth } from '$lib/server/auth';
 import { getConfig } from '$lib/server/config';
-import { signToken, verifyAdminSecret, verifyToken } from '$lib/server/crypto';
+import { signToken, verifyAdminSecret } from '$lib/server/crypto';
 import {
 	approveCandidateForStep3,
 	createManualPoolCandidate,
@@ -9,19 +10,11 @@ import {
 	updateCandidatePoolMeta,
 	type PoolStage
 } from '$lib/server/db';
-import { sendMail } from '$lib/server/mail';
 import { getClientIp, isHttpsRequest } from '$lib/server/ip';
+import { sendMail } from '$lib/server/mail';
 import { checkRateLimit } from '$lib/server/ratelimit';
 import { safeExternalHttpUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
-
-function isAuthorized(cookiesGet: (name: string) => string | undefined, authHeader: string | null) {
-	if (verifyToken(cookiesGet('hw_admin'), 'admin')) return true;
-	if (authHeader?.startsWith('Bearer ')) {
-		return verifyAdminSecret(authHeader.slice(7));
-	}
-	return false;
-}
 
 export const POST: RequestHandler = async (event) => {
 	const { request, cookies, url } = event;
@@ -71,7 +64,8 @@ export const POST: RequestHandler = async (event) => {
 		return json({ ok: true });
 	}
 
-	if (!isAuthorized((n) => cookies.get(n), request.headers.get('authorization'))) {
+	const auth = await resolveAdminAuth(event);
+	if (!auth.authenticated) {
 		return json({ error: 'Unauthorized.' }, { status: 401 });
 	}
 
@@ -83,10 +77,14 @@ export const POST: RequestHandler = async (event) => {
 		const rawGithubInput = typeof body.github_url === 'string' ? body.github_url.trim() : '';
 		const safeGithub = rawGithubInput ? safeExternalHttpUrl(rawGithubInput, 400) : null;
 		if (rawGithubInput && !safeGithub) {
-			return json({ error: 'Portfolio / GitHub URL must start with https:// or http://.' }, { status: 400 });
+			return json(
+				{ error: 'Portfolio / GitHub URL must start with https:// or http://.' },
+				{ status: 400 }
+			);
 		}
-		const rawStage = typeof body.pool_stage === 'string' ? (body.pool_stage as PoolStage) : 'FUTURE_POOL';
-		const created = createManualPoolCandidate({
+		const rawStage =
+			typeof body.pool_stage === 'string' ? (body.pool_stage as PoolStage) : 'FUTURE_POOL';
+		const created = await createManualPoolCandidate({
 			name,
 			email: typeof body.email === 'string' ? body.email.trim().slice(0, 160) : null,
 			githubUrl: safeGithub,
@@ -117,7 +115,7 @@ export const POST: RequestHandler = async (event) => {
 				: undefined;
 		const reviewerNotes =
 			typeof body.reviewer_notes === 'string' ? body.reviewer_notes.slice(0, 2500) : undefined;
-		const updated = updateCandidatePoolMeta({
+		const updated = await updateCandidatePoolMeta({
 			id: candidateId,
 			poolStage: rawStage,
 			reviewerNotes
@@ -129,21 +127,21 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	if (action === 'reject') {
-		rejectCandidate(candidateId);
+		await rejectCandidate(candidateId);
 		return json({ ok: true });
 	}
 
 	if (action === 'approve') {
 		const humanQuestion =
 			typeof body.human_question === 'string' ? body.human_question.trim() : null;
-		const approved = approveCandidateForStep3(candidateId, humanQuestion);
+		const approved = await approveCandidateForStep3(candidateId, humanQuestion);
 		if (!approved) {
 			return json({ error: 'Candidate not found.' }, { status: 404 });
 		}
 
 		const cfg = getConfig();
 		const magicUrl = `${cfg.publicSiteUrl}/?ticket=${encodeURIComponent(approved.ticket)}`;
-		let mailTransport: 'brevo' | 'smtp' | 'console' | 'failed' = 'console';
+		let mailTransport: 'brevo' | 'resend' | 'console' | 'failed' = 'console';
 
 		if (approved.candidate.email) {
 			const alreadyCompleted = Boolean(

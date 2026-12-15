@@ -2,7 +2,7 @@
 
 ## 1. Progressive 3-Step On-Page Funnel
 
-All three stages live on `/` (`src/routes/+page.svelte`) with continuous `localStorage` + SQLite draft persistence (`POST /api/draft`) so applicants never lose partial work:
+All three stages live on `/` (`src/routes/+page.svelte`) with continuous `localStorage` + D1 SQLite draft persistence (`POST /api/draft`) so applicants never lose partial work:
 
 1. **Step 01 — What you read (`POST /api/preview` + `POST /api/step1`):**
    - Pasting a URL triggers `POST /api/preview`, which unfurls OpenGraph / Twitter social card metadata via `src/lib/server/urlcheck.ts` (with GitHub and YouTube deterministic image fallbacks and a 15-minute memory cache).
@@ -11,8 +11,8 @@ All three stages live on `/` (`src/routes/+page.svelte`) with continuous `localS
    - Open-ended two-part prompt: (a) an air/environmental problem, model, tool, or visual story to explore with PAQI *or* a concrete project already built (12–150 words), and (b) approach and verification plan (15–200 words), followed by a 5-option craft lens selector.
    - Runs `evaluateStep2Proposal` in the background (storing internal triage notes exclusively for `/admin`), sets status `STEP2_PASSED`, and immediately unlocks Step 03 inline on the same page.
 3. **Step 03 — Human in the loop (`POST /api/step3`):**
-   - Completed right on the page: ~200-word note on *why air pollution, and why you?* (50–230 word server-enforced cap), name, `http(s)` portfolio/GitHub URL, email, optional reference, and `%PDF-`-verified CV (≤ 5 MB, stored in `DATA_DIR/uploads/` with `0o600` permissions).
-   - Transitions candidate to `COMPLETED` in `/admin` and notifies `NOTIFY_EMAIL` (Brevo HTTP API → SMTP → dev console fallback).
+   - Completed right on the page: ~200-word note on *why air pollution, and why you?* (50–230 word server-enforced cap), name, `http(s)` portfolio/GitHub URL, email, optional reference, and `%PDF-`-verified CV (≤ 5 MB, saved to Cloudflare R2 bucket `UPLOADS` via `src/lib/server/storage.ts`).
+   - Transitions candidate to `COMPLETED` in `/admin` and notifies `NOTIFY_EMAIL` via Brevo or Resend HTTP API (console fallback in dev).
    - **Shortlist Follow-Up Loop (`/?ticket=<uuid>`):** From `/admin`, a PAQI reviewer can type a custom follow-up question and click send/copy link. Opening `/?ticket=<uuid>` unlocks a clean follow-up reply box directly on `/` without requiring the candidate to re-upload their CV.
 
 ## 2. Attention-to-Detail & Curiosity Signals
@@ -27,12 +27,11 @@ None of these signals are required to apply, and none block progression — they
 | `cleared_sky` | `[cleared the sky]` | Applicant toggles the live AQI badge or wave to preview the WHO clean-air horizon (`POST /api/sky` → `hw_sky` cookie). |
 | `opened_notes` | `[notes (N)]` | Applicant opens speaker notes (`N`) on the 8-slide presentation. |
 
-## 3. SQLite Schema (`DATA_DIR/help-us.db`, WAL Mode)
+## 3. Dual-Runtime D1 + R2 Storage (`sql.ts` & `storage.ts`)
 
-Uses Node's built-in `node:sqlite` (`DatabaseSync`) with zero native addon dependencies:
-
-- **`candidates`:** Stores full lifecycle timestamps (`created_at`, `step2_at`, `approved_at`, `completed_at`, `updated_at`), `status` (`DRAFT`, `STEP1_FAILED`, `STEP1_PASSED`, `STEP2_PASSED`, `PENDING_HUMAN`, `APPROVED_STEP3`, `COMPLETED`, `REJECTED`), `pool_stage` (`UNTRIAGED`, `SHORTLIST`, `INTERVIEW`, `FUTURE_POOL`, `HIRED`, `ARCHIVED`), reading picks JSON, Step 02/03 answers, internal evaluator notes, reviewer notes, PDF metadata, and signal flags.
-- **`visits` (`src/lib/server/analytics.ts`):** Built-in zero-dependency visitor and funnel tracker. Stores UTC `day`, `ts`, daily-rotating salted `visitor_hash` (raw IPs are never stored), `kind` (`page` | `markdown` | `bot`), `source` (`?ref=` / `utm_source` or normalized HTTP `Referer`), `country` & `city` (from `CF-IPCountry` / `CF-IPCity` or cloud proxy headers), and `device` (`desktop` | `mobile` | `cli/bot`), deduplicated by a 60-second cooldown.
+- **Cloudflare Workers (`platform.env`):** Uses bound **Cloudflare D1** (`DB` binding, schema managed via `migrations/0001_init.sql`) and **Cloudflare R2** (`UPLOADS` binding) asynchronously across all endpoints. Analytics writes in `hooks.server.ts`, `/index.md`, and `/llms.txt` run via `ctx.waitUntil(...)` so they add zero response latency.
+- **Node Unit Tests (`vitest`):** When `platform.env.DB` / `UPLOADS` are absent, `src/lib/server/sql.ts` and `src/lib/server/storage.ts` lazily import `node:sqlite` + `node:fs/promises` using computed dynamic specifiers (so Wrangler/Rollup never bundles Node-only modules into the Worker).
+- **Schema (`candidates` & `visits`):** See `migrations/0001_init.sql` for columns and indexes. `visits` tracks daily-salted `visitor_hash` (raw IPs never stored), `kind` (`page` | `markdown` | `bot`), `source` (`?ref=` / `utm_source` or normalized HTTP `Referer`), `country` / `city` (from `CF-IPCountry` / `CF-IPCity`), and `device`, with a 60-second deduplication window.
 
 ## 4. Machine-Readable Brief (`/index.md` & `/llms.txt`)
 

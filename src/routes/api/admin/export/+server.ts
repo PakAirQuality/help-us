@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
+import { resolveAdminAuth } from '$lib/server/auth';
 import { getConfig } from '$lib/server/config';
-import { verifyAdminSecret, verifyToken } from '$lib/server/crypto';
 import {
 	listAdminCandidates,
 	listInProgressCandidates,
@@ -34,23 +34,19 @@ function formatLinksCell(linksJson: string): string {
 	}
 }
 
-export const GET: RequestHandler = async ({ cookies, request, url }) => {
-	const authHeader = request.headers.get('authorization');
-	const authed =
-		Boolean(verifyToken(cookies.get('hw_admin'), 'admin')) ||
-		Boolean(authHeader?.startsWith('Bearer ') && verifyAdminSecret(authHeader.slice(7)));
-
-	if (!authed) {
+export const GET: RequestHandler = async (event) => {
+	const auth = await resolveAdminAuth(event);
+	if (!auth.authenticated) {
 		throw error(401, 'Unauthorized');
 	}
 
 	const cfg = getConfig();
-	const includeDrafts = url.searchParams.get('include_drafts') === '1';
-	const format = url.searchParams.get('format') === 'json' ? 'json' : 'csv';
+	const includeDrafts = event.url.searchParams.get('include_drafts') === '1';
+	const format = event.url.searchParams.get('format') === 'json' ? 'json' : 'csv';
 
 	const rows: CandidateRow[] = includeDrafts
-		? [...listAdminCandidates(), ...listInProgressCandidates()]
-		: listAdminCandidates();
+		? [...(await listAdminCandidates()), ...(await listInProgressCandidates())]
+		: await listAdminCandidates();
 
 	const dateStamp = new Date().toISOString().slice(0, 10);
 

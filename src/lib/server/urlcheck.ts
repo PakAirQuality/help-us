@@ -1,10 +1,3 @@
-import { lookup } from 'node:dns/promises';
-import type { IncomingHttpHeaders } from 'node:http';
-import { request as httpRequest } from 'node:http';
-import { request as httpsRequest } from 'node:https';
-import { isIP } from 'node:net';
-import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
-
 export interface CheckedUrl {
 	url: string;
 	normalizedUrl: string;
@@ -39,12 +32,15 @@ const GENERIC_ROOT_DOMAINS = new Set([
 
 const ALLOWED_PORTS = new Set(['', '80', '443']);
 const MAX_REDIRECTS = 4;
-const MAX_HEAD_BYTES = 131_072; // 128 KB max decompressed bytes, stops early at </head>
+const MAX_HEAD_BYTES = 131_072; // 128 KB max bytes, stops early at </head>
 const REQUEST_TIMEOUT_MS = 4500;
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 250;
 
 const inspectCache = new Map<string, { expiresAt: number; value: CheckedUrl }>();
+
+const IPV4_RE =
+	/^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
 export function stripIpv6Brackets(host: string): string {
 	const trimmed = host.trim();
@@ -52,6 +48,45 @@ export function stripIpv6Brackets(host: string): string {
 		trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
 	const zoneIdx = unbracketed.indexOf('%');
 	return zoneIdx !== -1 ? unbracketed.slice(0, zoneIdx) : unbracketed;
+}
+
+/**
+ * Pure TypeScript IPv4 / IPv6 validator (zero node:net dependency for edge runtimes).
+ */
+export function detectIpVersion(rawIp: string): 0 | 4 | 6 {
+	const ip = stripIpv6Brackets(rawIp);
+	if (!ip) return 0;
+	if (IPV4_RE.test(ip)) return 4;
+	if (!ip.includes(':')) return 0;
+
+	const dblSplit = ip.split('::');
+	if (dblSplit.length > 2) return 0;
+
+	const parseSide = (part: string, allowTrailingIpv4: boolean): number | null => {
+		if (!part) return 0;
+		const groups = part.split(':');
+		let count = 0;
+		for (let i = 0; i < groups.length; i++) {
+			const g = groups[i];
+			if (allowTrailingIpv4 && i === groups.length - 1 && IPV4_RE.test(g)) {
+				count += 2;
+				continue;
+			}
+			if (!/^[0-9a-f]{1,4}$/i.test(g)) return null;
+			count += 1;
+		}
+		return count;
+	};
+
+	if (dblSplit.length === 2) {
+		const left = parseSide(dblSplit[0], false);
+		const right = parseSide(dblSplit[1], true);
+		if (left === null || right === null) return 0;
+		return left + right <= 7 ? 6 : 0;
+	}
+
+	const total = parseSide(ip, true);
+	return total === 8 ? 6 : 0;
 }
 
 function hexPairToIpv4(hiHex: string, loHex: string): string | null {
@@ -62,17 +97,14 @@ function hexPairToIpv4(hiHex: string, loHex: string): string | null {
 }
 
 function extractEmbeddedIpv4FromIpv6(lowerIpv6: string): string | null {
-	// Dotted IPv4-mapped or NAT64 suffix (e.g. ::ffff:127.0.0.1 or 64:ff9b::169.254.169.254)
 	const dottedMatch = lowerIpv6.match(/^(?:::ffff:|::ffff:0:|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/);
 	if (dottedMatch?.[1]) return dottedMatch[1];
 
-	// WHATWG URL normalized hex IPv4-mapped or NAT64 (e.g. ::ffff:7f00:1 or 64:ff9b::a9fe:a9fe)
 	const hexMapped = lowerIpv6.match(
 		/^(?:::ffff:|::ffff:0:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/
 	);
 	if (hexMapped) return hexPairToIpv4(hexMapped[1], hexMapped[2]);
 
-	// 6to4 prefix 2002:xxxx:yyyy::/48 embedding IPv4 in bits 16..47
 	const sixToFour = lowerIpv6.match(/^2002:([0-9a-f]{1,4}):([0-9a-f]{1,4})(?::|$)/);
 	if (sixToFour) return hexPairToIpv4(sixToFour[1], sixToFour[2]);
 
@@ -81,7 +113,7 @@ function extractEmbeddedIpv4FromIpv6(lowerIpv6: string): string | null {
 
 export function isPrivateOrReservedIp(rawIp: string): boolean {
 	const ip = stripIpv6Brackets(rawIp);
-	const version = isIP(ip);
+	const version = detectIpVersion(ip);
 	if (version === 4) {
 		const parts = ip.split('.').map(Number);
 		const [a, b, c] = parts;
@@ -166,7 +198,7 @@ export function isDisallowedHostname(rawHost: string): boolean {
 	) {
 		return true;
 	}
-	if (isIP(lower) !== 0) {
+	if (detectIpVersion(lower) !== 0) {
 		return isPrivateOrReservedIp(lower);
 	}
 	// Reject bare single-label hostnames (e.g. http://redis/ or decimal-encoded IPv4 integers)
@@ -176,27 +208,7 @@ export function isDisallowedHostname(rawHost: string): boolean {
 	return false;
 }
 
-async function resolveVerifiedPublicRecords(
-	host: string
-): Promise<Array<{ address: string; family: number }>> {
-	const clean = stripIpv6Brackets(host).toLowerCase();
-	if (isDisallowedHostname(clean)) {
-		throw new Error('Private or loopback hosts are not allowed');
-	}
-	if (isIP(clean) !== 0) {
-		if (isPrivateOrReservedIp(clean)) {
-			throw new Error('Private or loopback hosts are not allowed');
-		}
-		return [{ address: clean, family: isIP(clean) }];
-	}
-	const records = await lookup(clean, { all: true });
-	if (!records.length || records.some((r) => isPrivateOrReservedIp(r.address))) {
-		throw new Error('Host resolved to a non-public address');
-	}
-	return records;
-}
-
-async function assertPublicDestination(target: URL): Promise<string | null> {
+function assertPublicDestination(target: URL): string | null {
 	if (target.protocol !== 'https:' && target.protocol !== 'http:') {
 		return 'Only http(s) URLs are accepted';
 	}
@@ -209,17 +221,13 @@ async function assertPublicDestination(target: URL): Promise<string | null> {
 	if (isDisallowedHostname(target.hostname)) {
 		return 'Private or loopback hosts are not allowed';
 	}
-	try {
-		await resolveVerifiedPublicRecords(target.hostname);
-		return null;
-	} catch (err) {
-		const msg = err instanceof Error ? err.message : '';
-		if (msg.includes('Private') || msg.includes('non-public')) return msg;
-		return `DNS lookup failed for ${stripIpv6Brackets(target.hostname)}`;
-	}
+	return null;
 }
 
-export function sanitizeSocialImageUrl(rawImage: string | null | undefined, baseUrl: string): string | null {
+export function sanitizeSocialImageUrl(
+	rawImage: string | null | undefined,
+	baseUrl: string
+): string | null {
 	if (!rawImage || typeof rawImage !== 'string') return null;
 	const cleaned = decodeHtmlEntities(rawImage);
 	if (!cleaned || cleaned.length > 1200) return null;
@@ -239,7 +247,6 @@ function fallbackSocialImageForUrl(target: URL): string | null {
 	const host = stripIpv6Brackets(target.hostname).toLowerCase().replace(/^www\./, '');
 	const parts = target.pathname.split('/').filter(Boolean);
 
-	// GitHub repositories, issues, PRs, discussions
 	if (host === 'github.com' && parts.length >= 2) {
 		const [owner, repo] = parts;
 		if (
@@ -253,7 +260,6 @@ function fallbackSocialImageForUrl(target: URL): string | null {
 		}
 	}
 
-	// YouTube watch / short / youtu.be links
 	if (host === 'youtu.be' && parts[0] && /^[A-Za-z0-9_-]{8,15}$/.test(parts[0])) {
 		return `https://i.ytimg.com/vi/${parts[0]}/hqdefault.jpg`;
 	}
@@ -340,176 +346,34 @@ export function extractHeadMeta(
 	return { title, description, image, siteName };
 }
 
-interface PinnedHeadResponse {
+interface HeadFetchResult {
 	status: number;
-	headers: IncomingHttpHeaders;
+	contentType: string;
 	headHtml: string;
+	finalUrl: URL;
 }
 
-/**
- * Performs a single HTTP(S) GET with DNS-rebinding protection pinned directly inside
- * Node's socket `lookup` hook, reading at most 128 KB (decompressed) and stopping at </head>.
- */
-function requestHeadWithPinnedDns(target: URL): Promise<PinnedHeadResponse> {
-	return new Promise((resolve, reject) => {
-		const isHttps = target.protocol === 'https:';
-		const reqFn = isHttps ? httpsRequest : httpRequest;
-		let settled = false;
-
-		const finish = (fn: () => void) => {
-			if (settled) return;
-			settled = true;
-			clearTimeout(hardTimer);
-			fn();
-		};
-
-		const req = reqFn(
-			target,
-			{
-				method: 'GET',
-				timeout: REQUEST_TIMEOUT_MS,
-				headers: {
-					'User-Agent':
-						'Mozilla/5.0 (compatible; PAQI-HelpUs-LinkPreview/1.0; +https://pakairquality.com)',
-					Accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.5',
-					'Accept-Language': 'en-US,en;q=0.9',
-					'Accept-Encoding': 'gzip, deflate, br',
-					Connection: 'close'
-				},
-				lookup: (hostname, options, cb) => {
-					const wantAll = typeof options === 'object' && options !== null && Boolean(options.all);
-					resolveVerifiedPublicRecords(hostname)
-						.then((records) => {
-							if (wantAll) {
-								(cb as (err: Error | null, addresses: Array<{ address: string; family: number }>) => void)(
-									null,
-									records
-								);
-							} else {
-								cb(null, records[0].address, records[0].family);
-							}
-						})
-						.catch((err) => {
-							const e = err instanceof Error ? err : new Error('Blocked destination');
-							if (wantAll) {
-								(cb as (err: Error | null, addresses: Array<{ address: string; family: number }>) => void)(
-									e,
-									[]
-								);
-							} else {
-								cb(e, '', 4);
-							}
-						});
-				}
-			},
-			(res) => {
-				const status = res.statusCode ?? 0;
-				const headers = res.headers;
-
-				// Redirects, errors, or non-HTML responses don't need body streaming
-				const contentType = String(headers['content-type'] || '').toLowerCase();
-				const isRedirect =
-					(status === 301 || status === 302 || status === 303 || status === 307 || status === 308) &&
-					Boolean(headers.location);
-				const isHtmlLike = contentType.includes('html') || contentType.includes('xml');
-
-				if (isRedirect || status >= 400 || !isHtmlLike) {
-					res.destroy();
-					finish(() => resolve({ status, headers, headHtml: '' }));
-					return;
-				}
-
-				const encoding = String(headers['content-encoding'] || '')
-					.toLowerCase()
-					.trim();
-				let stream: NodeJS.ReadableStream = res;
-				if (encoding === 'gzip' || encoding === 'x-gzip') {
-					const gunzip = createGunzip();
-					res.pipe(gunzip);
-					stream = gunzip;
-				} else if (encoding === 'deflate') {
-					const inflate = createInflate();
-					res.pipe(inflate);
-					stream = inflate;
-				} else if (encoding === 'br') {
-					const brotli = createBrotliDecompress();
-					res.pipe(brotli);
-					stream = brotli;
-				}
-
-				const chunks: Buffer[] = [];
-				let total = 0;
-
-				stream.on('data', (chunk: Buffer | Uint8Array) => {
-					const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-					const remaining = MAX_HEAD_BYTES - total;
-					if (remaining <= 0) {
-						res.destroy();
-						return;
-					}
-					const slice = buf.byteLength > remaining ? buf.subarray(0, remaining) : buf;
-					chunks.push(slice);
-					total += slice.byteLength;
-
-					if (total >= MAX_HEAD_BYTES || /<\/head>/i.test(slice.toString('utf8'))) {
-						res.destroy();
-						finish(() =>
-							resolve({ status, headers, headHtml: Buffer.concat(chunks).toString('utf8') })
-						);
-					}
-				});
-
-				const onDone = () => {
-					finish(() =>
-						resolve({ status, headers, headHtml: Buffer.concat(chunks).toString('utf8') })
-					);
-				};
-
-				stream.on('end', onDone);
-				stream.on('close', onDone);
-				stream.on('error', () => {
-					// If we already captured <head> bytes before closing/decompression cutoff, use them
-					if (chunks.length > 0) {
-						onDone();
-					} else {
-						finish(() => reject(new Error('Response stream error')));
-					}
-				});
-			}
-		);
-
-		const hardTimer = setTimeout(() => {
-			req.destroy(new Error('Timed out after 4.5s'));
-		}, REQUEST_TIMEOUT_MS);
-
-		req.on('timeout', () => {
-			req.destroy(new Error('Timed out after 4.5s'));
-		});
-
-		req.on('error', (err) => {
-			finish(() => reject(err));
-		});
-
-		req.end();
-	});
-}
-
-// Follow redirects manually so a public host cannot 302-redirect into RFC1918 or cloud metadata IPs
-async function fetchWithSafeRedirects(
-	initial: URL
-): Promise<{ res: PinnedHeadResponse; finalUrl: URL }> {
+async function fetchWithSafeRedirects(initial: URL): Promise<HeadFetchResult> {
 	let current = initial;
 	for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-		const safetyErr = await assertPublicDestination(current);
+		const safetyErr = assertPublicDestination(current);
 		if (safetyErr) {
 			throw new Error(safetyErr);
 		}
 
-		const res = await requestHeadWithPinnedDns(current);
-		const locationHeader = Array.isArray(res.headers.location)
-			? res.headers.location[0]
-			: res.headers.location;
+		const res = await fetch(current.toString(), {
+			method: 'GET',
+			redirect: 'manual',
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+			headers: {
+				'User-Agent':
+					'Mozilla/5.0 (compatible; PAQI-HelpUs-LinkPreview/1.0; +https://pakairquality.com)',
+				Accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.5',
+				'Accept-Language': 'en-US,en;q=0.9'
+			}
+		});
 
+		const locationHeader = res.headers.get('location');
 		if (
 			(res.status === 301 ||
 				res.status === 302 ||
@@ -518,6 +382,7 @@ async function fetchWithSafeRedirects(
 				res.status === 308) &&
 			locationHeader
 		) {
+			res.body?.cancel().catch(() => {});
 			if (hop === MAX_REDIRECTS) {
 				throw new Error('Too many redirects');
 			}
@@ -525,7 +390,39 @@ async function fetchWithSafeRedirects(
 			continue;
 		}
 
-		return { res, finalUrl: current };
+		const contentType = res.headers.get('content-type') || '';
+		const lowerType = contentType.toLowerCase();
+		if (res.status >= 400 || (!lowerType.includes('html') && !lowerType.includes('xml'))) {
+			res.body?.cancel().catch(() => {});
+			return { status: res.status, contentType, headHtml: '', finalUrl: current };
+		}
+
+		const reader = res.body?.getReader();
+		const chunks: Uint8Array[] = [];
+		const decoder = new TextDecoder();
+		let total = 0;
+		if (reader) {
+			while (total < MAX_HEAD_BYTES) {
+				const { done, value } = await reader.read();
+				if (done || !value) break;
+				const remaining = MAX_HEAD_BYTES - total;
+				const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+				chunks.push(slice);
+				total += slice.byteLength;
+				const textTail = decoder.decode(slice, { stream: true });
+				if (/<\/head>/i.test(textTail)) break;
+			}
+			reader.cancel().catch(() => {});
+		}
+
+		const combined = new Uint8Array(total);
+		let offset = 0;
+		for (const chunk of chunks) {
+			combined.set(chunk, offset);
+			offset += chunk.byteLength;
+		}
+		const headHtml = new TextDecoder().decode(combined);
+		return { status: res.status, contentType, headHtml, finalUrl: current };
 	}
 
 	throw new Error('Too many redirects');
@@ -573,7 +470,7 @@ export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 		return { ...cached.value, url: trimmed };
 	}
 
-	const safetyErr = await assertPublicDestination(parsed);
+	const safetyErr = assertPublicDestination(parsed);
 	if (safetyErr) {
 		return {
 			url: trimmed,
@@ -591,7 +488,6 @@ export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 		};
 	}
 
-	// Special convenience: if someone pastes an arxiv.org/pdf/<id> link directly, inspect /abs/<id> for rich metadata
 	let inspectTarget = parsed;
 	const arxivPdfMatch =
 		cleanHost === 'arxiv.org'
@@ -602,19 +498,18 @@ export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 	}
 
 	try {
-		const { res, finalUrl } = await fetchWithSafeRedirects(inspectTarget);
+		const { status, contentType, headHtml, finalUrl } = await fetchWithSafeRedirects(inspectTarget);
 		const finalHost = stripIpv6Brackets(finalUrl.hostname).toLowerCase().replace(/^www\./, '');
 		const deterministicImage = fallbackSocialImageForUrl(finalUrl);
 
-		// Substack, Cloudflare, X, and academic publishers frequently return 401/403/429 to server fetches.
-		if (res.status === 401 || res.status === 403 || res.status === 429) {
+		if (status === 401 || status === 403 || status === 429) {
 			return cacheResult(cacheKey, {
 				url: trimmed,
 				normalizedUrl: finalUrl.toString(),
 				hostname: finalHost,
 				siteName: finalHost,
 				reachable: true,
-				status: res.status,
+				status,
 				botProtected: true,
 				isBareHomepage,
 				title: null,
@@ -624,24 +519,23 @@ export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 			});
 		}
 
-		if (res.status === 404 || res.status === 410 || res.status >= 500) {
+		if (status === 404 || status === 410 || status >= 500) {
 			return {
 				url: trimmed,
 				normalizedUrl: finalUrl.toString(),
 				hostname: finalHost,
 				siteName: finalHost,
 				reachable: false,
-				status: res.status,
+				status,
 				botProtected: false,
 				isBareHomepage,
 				title: null,
 				description: null,
 				image: null,
-				error: `HTTP ${res.status}`
+				error: `HTTP ${status}`
 			};
 		}
 
-		const contentType = String(res.headers['content-type'] || '');
 		if (!contentType.toLowerCase().includes('html') && !contentType.toLowerCase().includes('xml')) {
 			const fileLabel =
 				finalUrl.pathname.split('/').filter(Boolean).pop() ||
@@ -653,7 +547,7 @@ export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 				hostname: finalHost,
 				siteName: finalHost,
 				reachable: true,
-				status: res.status,
+				status,
 				botProtected: false,
 				isBareHomepage,
 				title: safeDecodeUri(fileLabel).slice(0, 140),
@@ -663,7 +557,7 @@ export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 			});
 		}
 
-		const meta = extractHeadMeta(res.headHtml, finalUrl.toString());
+		const meta = extractHeadMeta(headHtml, finalUrl.toString());
 
 		return cacheResult(cacheKey, {
 			url: trimmed,
@@ -671,7 +565,7 @@ export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 			hostname: finalHost,
 			siteName: meta.siteName || finalHost,
 			reachable: true,
-			status: res.status,
+			status,
 			botProtected: false,
 			isBareHomepage,
 			title: meta.title,
@@ -693,9 +587,10 @@ export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 			title: null,
 			description: null,
 			image: null,
-			error: msg.includes('aborted') || msg.includes('timeout') || msg.includes('Timed out')
-				? 'Timed out after 4.5s'
-				: msg
+			error:
+				msg.includes('aborted') || msg.includes('timeout') || msg.includes('Timed out')
+					? 'Timed out after 4.5s'
+					: msg
 		};
 	}
 }
