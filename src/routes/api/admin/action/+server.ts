@@ -82,12 +82,22 @@ export const POST: RequestHandler = async (event) => {
 				{ status: 400 }
 			);
 		}
+		const rawLinkedinInput =
+			typeof body.linkedin_url === 'string' ? body.linkedin_url.trim() : '';
+		const safeLinkedin = rawLinkedinInput ? safeExternalHttpUrl(rawLinkedinInput, 400) : null;
+		if (rawLinkedinInput && !safeLinkedin) {
+			return json(
+				{ error: 'LinkedIn URL must start with https:// or http://.' },
+				{ status: 400 }
+			);
+		}
 		const rawStage =
 			typeof body.pool_stage === 'string' ? (body.pool_stage as PoolStage) : 'FUTURE_POOL';
 		const created = await createManualPoolCandidate({
 			name,
 			email: typeof body.email === 'string' ? body.email.trim().slice(0, 160) : null,
 			githubUrl: safeGithub,
+			linkedinUrl: safeLinkedin,
 			lens: typeof body.lens === 'string' ? body.lens.trim().slice(0, 60) : 'geospatial-ml',
 			poolStage: POOL_STAGES.includes(rawStage) ? rawStage : 'FUTURE_POOL',
 			problem: typeof body.problem === 'string' ? body.problem.trim().slice(0, 2500) : null,

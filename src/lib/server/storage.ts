@@ -13,12 +13,16 @@ async function getLocalUploadsPaths(filename: string) {
 	return { fsProm, dir, fullPath: pathMod.join(dir, sanitizeKey(filename)) };
 }
 
-export async function putPdf(filename: string, bytes: Uint8Array): Promise<void> {
+export async function putCvFile(
+	filename: string,
+	bytes: Uint8Array,
+	contentType = 'application/octet-stream'
+): Promise<void> {
 	const key = sanitizeKey(filename);
 	const bucket = getPlatformEnv()?.UPLOADS;
 	if (bucket) {
 		await bucket.put(key, bytes, {
-			httpMetadata: { contentType: 'application/pdf' }
+			httpMetadata: { contentType }
 		});
 		return;
 	}
@@ -28,7 +32,7 @@ export async function putPdf(filename: string, bytes: Uint8Array): Promise<void>
 	await fsProm.writeFile(fullPath, bytes, { mode: 0o600 });
 }
 
-export async function getPdf(filename: string): Promise<Uint8Array | null> {
+export async function getCvFile(filename: string): Promise<Uint8Array | null> {
 	const key = sanitizeKey(filename);
 	const bucket = getPlatformEnv()?.UPLOADS;
 	if (bucket) {
@@ -46,7 +50,7 @@ export async function getPdf(filename: string): Promise<Uint8Array | null> {
 	}
 }
 
-export async function deletePdf(filename: string): Promise<void> {
+export async function deleteCvFile(filename: string): Promise<void> {
 	const key = sanitizeKey(filename);
 	const bucket = getPlatformEnv()?.UPLOADS;
 	if (bucket) {
@@ -56,4 +60,16 @@ export async function deletePdf(filename: string): Promise<void> {
 
 	const { fsProm, fullPath } = await getLocalUploadsPaths(key);
 	await fsProm.unlink(fullPath).catch(() => {});
+}
+
+export async function putPdf(filename: string, bytes: Uint8Array): Promise<void> {
+	return putCvFile(filename, bytes, 'application/pdf');
+}
+
+export async function getPdf(filename: string): Promise<Uint8Array | null> {
+	return getCvFile(filename);
+}
+
+export async function deletePdf(filename: string): Promise<void> {
+	return deleteCvFile(filename);
 }

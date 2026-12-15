@@ -62,6 +62,7 @@ export const POST: RequestHandler = async (event) => {
 			? body.email.trim().toLowerCase().slice(0, 160)
 			: null;
 	const githubUrl = safeExternalHttpUrl(body.github_url, 400);
+	const linkedinUrl = safeExternalHttpUrl(body.linkedin_url, 400);
 	const repoRef =
 		typeof body.repo_ref === 'string' && body.repo_ref.trim()
 			? body.repo_ref.trim().slice(0, 300)
@@ -111,6 +112,7 @@ export const POST: RequestHandler = async (event) => {
 		name,
 		email,
 		githubUrl,
+		linkedinUrl,
 		lens,
 		problem,
 		solution,

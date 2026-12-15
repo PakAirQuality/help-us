@@ -50,6 +50,7 @@ export interface CandidateRow {
 	name: string | null;
 	email: string | null;
 	github_url: string | null;
+	linkedin_url: string | null;
 	lens: string | null;
 	problem: string | null;
 	solution: string | null;
@@ -99,6 +100,7 @@ export async function ensureDbSchema(): Promise<SqlAdapter> {
 					name TEXT,
 					email TEXT,
 					github_url TEXT,
+					linkedin_url TEXT,
 					lens TEXT,
 					problem TEXT,
 					solution TEXT,
@@ -149,6 +151,9 @@ export async function ensureDbSchema(): Promise<SqlAdapter> {
 				migrations.push(
 					`ALTER TABLE candidates ADD COLUMN used_secret_code INTEGER NOT NULL DEFAULT 0`
 				);
+			}
+			if (!cols.has('linkedin_url')) {
+				migrations.push(`ALTER TABLE candidates ADD COLUMN linkedin_url TEXT`);
 			}
 			if (migrations.length > 0) {
 				await db.execStatements(migrations);
@@ -261,6 +266,7 @@ export async function saveCandidateDraft(params: {
 	name?: string | null;
 	email?: string | null;
 	githubUrl?: string | null;
+	linkedinUrl?: string | null;
 	lens?: string | null;
 	problem?: string | null;
 	solution?: string | null;
@@ -276,6 +282,8 @@ export async function saveCandidateDraft(params: {
 	const hasSecret = containsSourceSecretCode(
 		...(params.links?.flatMap((l) => [l.url, l.why]) ?? []),
 		params.name,
+		params.githubUrl,
+		params.linkedinUrl,
 		params.problem,
 		params.solution,
 		params.repoRef
@@ -299,6 +307,7 @@ export async function saveCandidateDraft(params: {
 				     name = COALESCE(?, name),
 				     email = COALESCE(?, email),
 				     github_url = COALESCE(?, github_url),
+				     linkedin_url = COALESCE(?, linkedin_url),
 				     lens = COALESCE(?, lens),
 				     problem = COALESCE(?, problem),
 				     solution = COALESCE(?, solution),
@@ -315,6 +324,7 @@ export async function saveCandidateDraft(params: {
 				params.name ?? null,
 				params.email ?? null,
 				params.githubUrl ?? null,
+				params.linkedinUrl ?? null,
 				params.lens ?? null,
 				params.problem ?? null,
 				params.solution ?? null,
@@ -333,7 +343,12 @@ export async function saveCandidateDraft(params: {
 	const hasAnyContent =
 		params.links?.some((l) => l.url.trim() || l.why.trim()) ||
 		Boolean(
-			params.name?.trim() || params.email?.trim() || params.problem?.trim() || params.solution?.trim()
+			params.name?.trim() ||
+				params.email?.trim() ||
+				params.githubUrl?.trim() ||
+				params.linkedinUrl?.trim() ||
+				params.problem?.trim() ||
+				params.solution?.trim()
 		);
 	if (!hasAnyContent) return null;
 
@@ -342,9 +357,9 @@ export async function saveCandidateDraft(params: {
 		`INSERT INTO candidates (
 			id, created_at, updated_at, status, links_json,
 			step1_score, step1_feedback, step1_internal_notes,
-			name, email, github_url, lens, problem, solution, repo_ref,
+			name, email, github_url, linkedin_url, lens, problem, solution, repo_ref,
 			inspected_devtools, cleared_sky, opened_notes, found_deck_egg, used_secret_code
-		) VALUES (?, ?, ?, 'DRAFT', ?, 0, '', '[auto-saved draft]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, 'DRAFT', ?, 0, '', '[auto-saved draft]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id,
 		now,
 		now,
@@ -352,6 +367,7 @@ export async function saveCandidateDraft(params: {
 		params.name ?? null,
 		params.email ?? null,
 		params.githubUrl ?? null,
+		params.linkedinUrl ?? null,
 		params.lens ?? null,
 		params.problem ?? null,
 		params.solution ?? null,
@@ -397,6 +413,7 @@ export async function saveStep2Submission(params: {
 	name?: string | null;
 	email?: string | null;
 	githubUrl?: string | null;
+	linkedinUrl?: string | null;
 	lens: string;
 	problem: string;
 	solution: string;
@@ -416,6 +433,8 @@ export async function saveStep2Submission(params: {
 		: 'PENDING_HUMAN';
 	const hasSecret = containsSourceSecretCode(
 		params.name,
+		params.githubUrl,
+		params.linkedinUrl,
 		params.problem,
 		params.solution,
 		params.repoRef
@@ -428,6 +447,7 @@ export async function saveStep2Submission(params: {
 		     name = COALESCE(?, name),
 		     email = COALESCE(?, email),
 		     github_url = COALESCE(?, github_url),
+		     linkedin_url = COALESCE(?, linkedin_url),
 		     lens = ?,
 		     problem = ?,
 		     solution = ?,
@@ -446,6 +466,7 @@ export async function saveStep2Submission(params: {
 		params.name ?? null,
 		params.email ?? null,
 		params.githubUrl ?? null,
+		params.linkedinUrl ?? null,
 		params.lens,
 		params.problem,
 		params.solution,
@@ -597,6 +618,7 @@ export async function createManualPoolCandidate(params: {
 	name: string;
 	email: string | null;
 	githubUrl: string | null;
+	linkedinUrl?: string | null;
 	lens: string;
 	poolStage: PoolStage;
 	problem: string | null;
@@ -616,8 +638,8 @@ export async function createManualPoolCandidate(params: {
 			id, created_at, updated_at, step2_at, completed_at,
 			status, pool_stage, reviewer_notes,
 			links_json, step1_score, step1_feedback, step1_internal_notes,
-			name, email, github_url, lens, problem, why_air_pollution, why_word_count
-		) VALUES (?, ?, ?, ?, ?, 'COMPLETED', ?, ?, '[]', 0, 'Manual pool entry', '[added directly in /admin]', ?, ?, ?, ?, ?, ?, ?)`,
+			name, email, github_url, linkedin_url, lens, problem, why_air_pollution, why_word_count
+		) VALUES (?, ?, ?, ?, ?, 'COMPLETED', ?, ?, '[]', 0, 'Manual pool entry', '[added directly in /admin]', ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id,
 		now,
 		now,
@@ -628,6 +650,7 @@ export async function createManualPoolCandidate(params: {
 		params.name.trim(),
 		params.email?.trim() || null,
 		params.githubUrl?.trim() || null,
+		params.linkedinUrl?.trim() || null,
 		params.lens || 'geospatial-ml',
 		params.problem?.trim() || null,
 		params.whyAirPollution?.trim() || null,
@@ -642,6 +665,7 @@ export async function completeOnPageStep3Submission(params: {
 	name: string;
 	email: string;
 	githubUrl: string;
+	linkedinUrl?: string | null;
 	repoRef: string | null;
 	whyAirPollution: string;
 	whyWordCount: number;
@@ -657,6 +681,8 @@ export async function completeOnPageStep3Submission(params: {
 	const now = new Date().toISOString();
 	const hasSecret = containsSourceSecretCode(
 		params.name,
+		params.githubUrl,
+		params.linkedinUrl,
 		params.repoRef,
 		params.whyAirPollution
 	);
@@ -667,6 +693,7 @@ export async function completeOnPageStep3Submission(params: {
 		     name = ?,
 		     email = ?,
 		     github_url = ?,
+		     linkedin_url = ?,
 		     repo_ref = COALESCE(?, repo_ref),
 		     why_air_pollution = ?,
 		     why_word_count = ?,
@@ -684,6 +711,7 @@ export async function completeOnPageStep3Submission(params: {
 		params.name,
 		params.email,
 		params.githubUrl,
+		params.linkedinUrl ?? null,
 		params.repoRef,
 		params.whyAirPollution,
 		params.whyWordCount,

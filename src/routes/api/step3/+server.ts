@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { getConfig } from '$lib/server/config';
 import { mintId, verifyToken } from '$lib/server/crypto';
+import { MAX_CV_BYTES, MAX_MULTIPART_BYTES, validateCvUpload } from '$lib/server/cv';
 import {
 	completeOnPageStep3Submission,
 	completeStep3Submission,
@@ -11,12 +12,9 @@ import {
 import { getClientIp } from '$lib/server/ip';
 import { sendMail } from '$lib/server/mail';
 import { checkRateLimit } from '$lib/server/ratelimit';
-import { deletePdf, putPdf } from '$lib/server/storage';
+import { deleteCvFile, putCvFile } from '$lib/server/storage';
 import { safeExternalHttpUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
-
-const MAX_CV_BYTES = 5 * 1024 * 1024; // 5 MB
-const MAX_MULTIPART_BYTES = 6 * 1024 * 1024; // 5 MB PDF + form fields
 
 function countWords(text: string): number {
 	const trimmed = text.trim();
@@ -24,34 +22,29 @@ function countWords(text: string): number {
 	return trimmed.split(/\s+/).length;
 }
 
-async function validateAndStorePdf(
+async function validateAndStoreCv(
 	candidateId: string,
+	originalName: string,
 	bytes: Uint8Array,
 	previousFilename?: string | null
-): Promise<string | null> {
-	if (
-		bytes.byteLength < 5 ||
-		bytes[0] !== 0x25 || // %
-		bytes[1] !== 0x50 || // P
-		bytes[2] !== 0x44 || // D
-		bytes[3] !== 0x46 || // F
-		bytes[4] !== 0x2d // -
-	) {
-		return null;
+): Promise<{ storedName: string } | { error: string }> {
+	const checked = validateCvUpload(originalName, bytes);
+	if (!checked.ok) {
+		return { error: checked.error };
 	}
 	const cleanId = candidateId.replace(/[^a-zA-Z0-9_-]/g, '');
-	const safeStoredName = `${cleanId}_${mintId().slice(0, 8)}.pdf`;
-	await putPdf(safeStoredName, bytes);
+	const safeStoredName = `${cleanId}_${mintId().slice(0, 8)}${checked.ext}`;
+	await putCvFile(safeStoredName, bytes, checked.contentType);
 	if (previousFilename && previousFilename !== safeStoredName) {
-		await deletePdf(previousFilename);
+		await deleteCvFile(previousFilename);
 	}
-	return safeStoredName;
+	return { storedName: safeStoredName };
 }
 
 export const POST: RequestHandler = async (event) => {
 	const { request, cookies } = event;
 	if (Number(request.headers.get('content-length') || 0) > MAX_MULTIPART_BYTES) {
-		return json({ error: 'Upload exceeds the 5 MB PDF limit.' }, { status: 413 });
+		return json({ error: 'Upload exceeds the 5 MB file limit.' }, { status: 413 });
 	}
 
 	const ip = getClientIp(event);
@@ -131,18 +124,23 @@ export const POST: RequestHandler = async (event) => {
 
 		if (!(cvEntry instanceof File) || cvEntry.size === 0) {
 			return json(
-				{ error: 'Attach your CV or portfolio summary as a PDF (max 5 MB).' },
+				{ error: 'Attach your CV or portfolio file (PDF, MD, HTML, TXT, DOCX, etc. — max 5 MB).' },
 				{ status: 400 }
 			);
 		}
 		if (cvEntry.size > MAX_CV_BYTES) {
-			return json({ error: 'PDF exceeds the 5 MB limit.' }, { status: 400 });
+			return json({ error: 'File exceeds the 5 MB limit.' }, { status: 400 });
 		}
 
 		const bytes = new Uint8Array(await cvEntry.arrayBuffer());
-		const safeStoredName = await validateAndStorePdf(candidate.id, bytes, candidate.cv_filename);
-		if (!safeStoredName) {
-			return json({ error: 'Uploaded file must be a valid PDF document.' }, { status: 400 });
+		const stored = await validateAndStoreCv(
+			candidate.id,
+			cvEntry.name,
+			bytes,
+			candidate.cv_filename
+		);
+		if ('error' in stored) {
+			return json({ error: stored.error }, { status: 400 });
 		}
 
 		const updated = await completeStep3Submission({
@@ -150,7 +148,7 @@ export const POST: RequestHandler = async (event) => {
 			humanAnswer: humanAnswerRaw || null,
 			whyAirPollution,
 			whyWordCount: wordCount,
-			cvFilename: safeStoredName,
+			cvFilename: stored.storedName,
 			cvOriginalName: cvEntry.name.slice(0, 160),
 			cvSizeBytes: bytes.byteLength,
 			inspectedDevtools,
@@ -173,7 +171,7 @@ export const POST: RequestHandler = async (event) => {
 						? `\nQuestion asked: ${updated.human_question}\nReply: ${humanAnswerRaw}`
 						: '',
 					`\n--- Why clean air (${wordCount} words) ---\n${whyAirPollution}`,
-					`\nView full dossier & PDF in /admin: ${cfg.publicSiteUrl}/admin`
+					`\nView full dossier & CV in /admin: ${cfg.publicSiteUrl}/admin`
 				]
 					.filter(Boolean)
 					.join('\n')
@@ -206,6 +204,7 @@ export const POST: RequestHandler = async (event) => {
 		.trim()
 		.toLowerCase();
 	const githubUrlRaw = String(form.get('github_url') || '').trim();
+	const linkedinUrlRaw = String(form.get('linkedin_url') || '').trim();
 	const repoRefRaw = String(form.get('repo_ref') || '').trim();
 	const repoRef = repoRefRaw ? repoRefRaw.slice(0, 300) : null;
 	const openedNotes = String(form.get('opened_notes') || '') === 'true';
@@ -220,6 +219,13 @@ export const POST: RequestHandler = async (event) => {
 	if (!githubUrl) {
 		return json(
 			{ error: 'Enter a valid GitHub, portfolio, or published work URL (include https://).' },
+			{ status: 400 }
+		);
+	}
+	const linkedinUrl = linkedinUrlRaw ? safeExternalHttpUrl(linkedinUrlRaw, 400) : null;
+	if (linkedinUrlRaw && !linkedinUrl) {
+		return json(
+			{ error: 'Enter a valid LinkedIn URL (include https://).' },
 			{ status: 400 }
 		);
 	}
@@ -238,18 +244,18 @@ export const POST: RequestHandler = async (event) => {
 	const cvEntry = form.get('cv_file');
 	if (!(cvEntry instanceof File) || cvEntry.size === 0) {
 		return json(
-			{ error: 'Attach your CV or portfolio summary as a PDF (max 5 MB).' },
+			{ error: 'Attach your CV or portfolio file (PDF, MD, HTML, TXT, DOCX, etc. — max 5 MB).' },
 			{ status: 400 }
 		);
 	}
 	if (cvEntry.size > MAX_CV_BYTES) {
-		return json({ error: 'PDF exceeds the 5 MB limit.' }, { status: 400 });
+		return json({ error: 'File exceeds the 5 MB limit.' }, { status: 400 });
 	}
 
 	const bytes = new Uint8Array(await cvEntry.arrayBuffer());
-	const safeStoredName = await validateAndStorePdf(existing.id, bytes, existing.cv_filename);
-	if (!safeStoredName) {
-		return json({ error: 'Uploaded file must be a valid PDF document.' }, { status: 400 });
+	const stored = await validateAndStoreCv(existing.id, cvEntry.name, bytes, existing.cv_filename);
+	if ('error' in stored) {
+		return json({ error: stored.error }, { status: 400 });
 	}
 
 	const completed = await completeOnPageStep3Submission({
@@ -257,10 +263,11 @@ export const POST: RequestHandler = async (event) => {
 		name,
 		email,
 		githubUrl,
+		linkedinUrl,
 		repoRef,
 		whyAirPollution,
 		whyWordCount: wordCount,
-		cvFilename: safeStoredName,
+		cvFilename: stored.storedName,
 		cvOriginalName: cvEntry.name.slice(0, 160),
 		cvSizeBytes: bytes.byteLength,
 		inspectedDevtools,
@@ -281,6 +288,7 @@ export const POST: RequestHandler = async (event) => {
 				`Name:   ${name}`,
 				`Email:  ${email}`,
 				`Work:   ${githubUrl}`,
+				linkedinUrl ? `LinkedIn: ${linkedinUrl}` : '',
 				`Lens:   ${completed.lens}`,
 				`Scores: step1=${completed.step1_score}/10 | step2=${completed.step2_score ?? '—'}/10`,
 				`Signals: WARONSMOG=${Boolean(completed.used_secret_code)} | devtools=${inspectedDevtools} | deck_trace=${foundDeckEgg} | sky=${clearedSky}`,
@@ -297,8 +305,10 @@ export const POST: RequestHandler = async (event) => {
 				'--- Agent Triage ---',
 				completed.step2_internal_notes || '',
 				'',
-				`Review dossier, PDF resume & send follow-up question: ${cfg.publicSiteUrl}/admin`
-			].join('\n')
+				`Review dossier, CV & send follow-up question: ${cfg.publicSiteUrl}/admin`
+			]
+				.filter(Boolean)
+				.join('\n')
 		}).catch((err) => console.error('[help-us] notifyEmail failed:', err));
 	}
 

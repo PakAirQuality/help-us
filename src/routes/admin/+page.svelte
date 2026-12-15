@@ -79,6 +79,7 @@
 	let manualName = $state('');
 	let manualEmail = $state('');
 	let manualGithub = $state('');
+	let manualLinkedin = $state('');
 	let manualLens = $state('geospatial-ml');
 	let manualStage = $state<PoolStage>('FUTURE_POOL');
 	let manualProblem = $state('');
@@ -125,6 +126,7 @@
 				c.name,
 				c.email,
 				c.github_url,
+				c.linkedin_url,
 				c.lens,
 				c.pool_stage,
 				c.problem,
@@ -306,10 +308,10 @@
 			});
 			const out = await res.json();
 			if (res.ok) {
-				actionResults[id] = `Attached PDF resume (${out.cv_original_name})`;
+				actionResults[id] = `Attached CV (${out.cv_original_name})`;
 				await invalidateAll();
 			} else {
-				actionResults[id] = `Resume upload error: ${out.error || 'failed'}`;
+				actionResults[id] = `CV upload error: ${out.error || 'failed'}`;
 			}
 		} finally {
 			busyId = null;
@@ -329,6 +331,7 @@
 					name: manualName,
 					email: manualEmail,
 					github_url: manualGithub,
+					linkedin_url: manualLinkedin,
 					lens: manualLens,
 					pool_stage: manualStage,
 					problem: manualProblem,
@@ -349,6 +352,7 @@
 			manualName = '';
 			manualEmail = '';
 			manualGithub = '';
+			manualLinkedin = '';
 			manualProblem = '';
 			manualEssay = '';
 			manualNotes = '';
@@ -360,6 +364,43 @@
 		} finally {
 			manualBusy = false;
 		}
+	}
+
+	function cvExt(row: { cv_original_name: string | null; cv_filename: string | null }): string {
+		const raw = (row.cv_original_name || row.cv_filename || '').trim().toLowerCase();
+		const m = raw.match(/(\.[a-z0-9]{1,10})$/);
+		return m ? m[1] : '';
+	}
+
+	function cvBadge(row: { cv_original_name: string | null; cv_filename: string | null }): string {
+		const ext = cvExt(row);
+		return ext ? ext.slice(1).toUpperCase().slice(0, 6) : 'CV';
+	}
+
+	const INLINE_PREVIEW_EXTS = new Set([
+		'.pdf',
+		'.md',
+		'.markdown',
+		'.txt',
+		'.html',
+		'.htm',
+		'.tex',
+		'.json',
+		'.yaml',
+		'.yml',
+		'.csv',
+		'.xml',
+		'.png',
+		'.jpg',
+		'.jpeg',
+		'.webp'
+	]);
+
+	function canInlinePreview(row: {
+		cv_original_name: string | null;
+		cv_filename: string | null;
+	}): boolean {
+		return INLINE_PREVIEW_EXTS.has(cvExt(row));
 	}
 
 	async function copyLink(id: string, url: string) {
@@ -795,7 +836,7 @@
 					</span>
 				</div>
 
-				<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 					<label class="block">
 						<span class="mb-1 block text-[11px]" style="color: var(--muted);">name *</span>
 						<input
@@ -826,6 +867,17 @@
 							class="terminal-input text-xs"
 						/>
 					</label>
+					<label class="block">
+						<span class="mb-1 block text-[11px]" style="color: var(--muted);">
+							linkedin url (optional)
+						</span>
+						<input
+							type="url"
+							bind:value={manualLinkedin}
+							placeholder="https://linkedin.com/in/..."
+							class="terminal-input text-xs"
+						/>
+					</label>
 				</div>
 
 				<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -847,11 +899,10 @@
 					</label>
 					<label class="block">
 						<span class="mb-1 block text-[11px]" style="color: var(--muted);">
-							resume / CV (PDF, optional)
+							resume / CV (PDF, MD, HTML, TXT, DOCX — optional)
 						</span>
 						<input
 							type="file"
-							accept="application/pdf,.pdf"
 							onchange={(e) => {
 								manualCvFile = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
 							}}
@@ -1029,6 +1080,17 @@
 									{:else if c.github_url}
 										<span class="text-[11px]" style="color: var(--dim);">{c.github_url}</span>
 									{/if}
+									{#if safeExternalHttpUrl(c.linkedin_url)}
+										<a
+											href={safeExternalHttpUrl(c.linkedin_url)}
+											target="_blank"
+											rel="noopener noreferrer"
+											class="ml-2 text-[11px] underline"
+											style="color: var(--muted);"
+										>
+											LinkedIn ↗
+										</a>
+									{/if}
 								</td>
 								<td class="px-3 py-2.5 text-[11px]" style="color: var(--muted);">
 									{LENS_LABELS[c.lens || ''] || c.lens || '—'}
@@ -1046,20 +1108,22 @@
 								<td class="px-3 py-2.5">
 									<div class="flex flex-wrap items-center gap-1.5 text-[11px]">
 										{#if c.cv_filename}
+											{@const badge = cvBadge(c)}
 											<a
 												href="/api/admin/cv/{c.id}"
 												target="_blank"
 												rel="noopener"
 												class="rounded border px-1.5 py-0.5 underline"
 												style="border-color: var(--success); color: var(--success);"
+												title={c.cv_original_name || 'Open CV'}
 											>
-												PDF ↗
+												{badge} ↗
 											</a>
 											<a
 												href="/api/admin/cv/{c.id}?download=1"
 												class="rounded border px-1.5 py-0.5"
 												style="border-color: var(--border); color: var(--muted); text-decoration: none;"
-												title="Download resume PDF"
+												title="Download CV file"
 											>
 												↓
 											</a>
@@ -1194,6 +1258,19 @@
 										</a>
 									{:else if c.github_url}
 										<span style="color: var(--dim);">{c.github_url}</span>
+									{/if}
+									{#if safeExternalHttpUrl(c.linkedin_url)}
+										<a
+											href={safeExternalHttpUrl(c.linkedin_url)}
+											target="_blank"
+											rel="noopener noreferrer"
+											class="underline"
+											style="color: var(--accent);"
+										>
+											{c.linkedin_url} ↗
+										</a>
+									{:else if c.linkedin_url}
+										<span style="color: var(--dim);">{c.linkedin_url}</span>
 									{/if}
 									{#if c.repo_ref}
 										<span>· ref: {c.repo_ref}</span>
@@ -1393,21 +1470,27 @@
 
 									<div class="flex flex-wrap items-center gap-2">
 										{#if c.cv_filename}
-											<button
-												type="button"
-												onclick={() => (inlinePdfOpen[c.id] = !inlinePdfOpen[c.id])}
-												class="terminal-btn"
-											>
-												{inlinePdfOpen[c.id] ? 'hide PDF preview' : 'preview PDF inline'}
-											</button>
+											{@const badge = cvBadge(c)}
+											{#if canInlinePreview(c)}
+												<button
+													type="button"
+													onclick={() => (inlinePdfOpen[c.id] = !inlinePdfOpen[c.id])}
+													class="terminal-btn"
+												>
+													{inlinePdfOpen[c.id]
+														? `hide ${badge} preview`
+														: `preview ${badge} inline`}
+												</button>
+											{/if}
 											<a
 												href="/api/admin/cv/{c.id}"
 												target="_blank"
 												rel="noopener"
 												class="mono rounded border px-2.5 py-1.5 underline"
 												style="border-color: var(--border);"
+												title={c.cv_original_name || 'Open CV'}
 											>
-												open PDF ({Math.max(1, Math.round((c.cv_size_bytes || 0) / 1024))} KB) ↗
+												open {badge} ({Math.max(1, Math.round((c.cv_size_bytes || 0) / 1024))} KB) ↗
 											</a>
 											<a
 												href="/api/admin/cv/{c.id}?download=1"
@@ -1422,10 +1505,9 @@
 											class="mono cursor-pointer rounded border px-2 py-1 text-[11px] hover:border-[var(--accent)]"
 											style="border-color: var(--border); color: var(--muted);"
 										>
-											{c.cv_filename ? 'replace PDF' : '+ attach PDF'}
+											{c.cv_filename ? 'replace CV' : '+ attach CV'}
 											<input
 												type="file"
-												accept="application/pdf,.pdf"
 												class="hidden"
 												onchange={(e) => {
 													const f = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
@@ -1440,7 +1522,7 @@
 									<div class="overflow-hidden rounded border" style="border-color: var(--border);">
 										<iframe
 											src="/api/admin/cv/{c.id}"
-											title="Resume PDF for {c.name || c.id}"
+											title="CV preview for {c.name || c.id}"
 											class="h-[520px] w-full bg-white"
 										></iframe>
 									</div>

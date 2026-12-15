@@ -88,12 +88,14 @@ export const POST: RequestHandler = async (event) => {
 	const foundDeckEgg = Boolean(verifyToken(cookies.get('hw_deck_egg'), 'deck_egg'));
 
 	const rawGithub = cleanDraftUrl(body.github_url, 400);
+	const rawLinkedin = cleanDraftUrl(body.linkedin_url, 400);
 	const id = await saveCandidateDraft({
 		existingId,
 		links,
 		name: cleanStr(body.name, 120),
 		email: cleanStr(body.email, 160),
 		githubUrl: rawGithub || null,
+		linkedinUrl: rawLinkedin || null,
 		lens: cleanStr(body.lens, 60),
 		problem: cleanStr(body.problem, 2500),
 		solution: cleanStr(body.solution, 3000),

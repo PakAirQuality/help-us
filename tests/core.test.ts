@@ -13,6 +13,7 @@ import {
 import { isAllowedAdminEmail } from '../src/lib/server/auth';
 import { signToken, verifyAdminSecret, verifyToken } from '../src/lib/server/crypto';
 import { escapeXml, evaluateStep1Links } from '../src/lib/server/eval';
+import { describeCvFile, MAX_CV_BYTES, validateCvUpload } from '../src/lib/server/cv';
 import { getClientIp } from '../src/lib/server/ip';
 import { textToSimpleHtml } from '../src/lib/server/mail';
 import { deletePdf, getPdf, putPdf } from '../src/lib/server/storage';
@@ -21,6 +22,7 @@ import { containsSourceSecretCode } from '../src/lib/signals';
 import {
 	approveCandidateForStep3,
 	attachCandidateCv,
+	completeOnPageStep3Submission,
 	completeStep3Submission,
 	createManualPoolCandidate,
 	getCandidateByTicket,
@@ -389,6 +391,7 @@ describe('dual-runtime SQLite/D1 persistence, R2/disk PDF storage & 3-step lifec
 			name: 'Bilal Hassan',
 			email: 'bilal@example.org',
 			githubUrl: 'https://github.com/bilal-example',
+			linkedinUrl: 'https://linkedin.com/in/bilal-example',
 			lens: 'visual-storytelling',
 			poolStage: 'SHORTLIST',
 			problem: 'Interactive Indo-Gangetic inversion visualisations.',
@@ -396,13 +399,14 @@ describe('dual-runtime SQLite/D1 persistence, R2/disk PDF storage & 3-step lifec
 			reviewerNotes: 'Met at Lahore clean-air briefing.'
 		});
 		expect(manual.pool_stage).toBe('SHORTLIST');
+		expect(manual.linkedin_url).toBe('https://linkedin.com/in/bilal-example');
 		const withCv = await attachCandidateCv({
 			id: manual.id,
-			cvFilename: `${manual.id}_cv.pdf`,
-			cvOriginalName: 'bilal_portfolio.pdf',
+			cvFilename: `${manual.id}_cv.md`,
+			cvOriginalName: 'bilal_portfolio.md',
 			cvSizeBytes: 120_000
 		});
-		expect(withCv?.cv_original_name).toBe('bilal_portfolio.pdf');
+		expect(withCv?.cv_original_name).toBe('bilal_portfolio.md');
 		expect(await listAdminCandidates()).toHaveLength(2);
 	});
 });
@@ -647,5 +651,107 @@ describe('Step 1 forgiving evaluation & email HTML rendering', () => {
 		expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
 		expect(html).toContain('<blockquote');
 		expect(html).toContain('href="https://help-us.hawanama.org/?ticket=abc-123"');
+	});
+});
+
+describe('multi-format CV uploads & LinkedIn persistence', () => {
+	it('accepts pdf, md, html, txt, and docx up to 5 MB and enforces XSS-safe inline MIME types', () => {
+		const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+		const txtBytes = new TextEncoder().encode('# Resume\nPakistan air quality research');
+		const docxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
+
+		expect(validateCvUpload('resume.pdf', pdfBytes)).toMatchObject({
+			ok: true,
+			ext: '.pdf',
+			contentType: 'application/pdf'
+		});
+		expect(validateCvUpload('cv.md', txtBytes)).toMatchObject({ ok: true, ext: '.md' });
+		expect(validateCvUpload('portfolio.html', txtBytes)).toMatchObject({ ok: true, ext: '.html' });
+		expect(validateCvUpload('notes.txt', txtBytes)).toMatchObject({ ok: true, ext: '.txt' });
+		expect(validateCvUpload('cv.docx', docxBytes)).toMatchObject({ ok: true, ext: '.docx' });
+
+		// Blocked extensions and bounds
+		expect(validateCvUpload('payload.exe', docxBytes).ok).toBe(false);
+		expect(validateCvUpload('run.sh', txtBytes).ok).toBe(false);
+		expect(validateCvUpload('script.js', txtBytes).ok).toBe(false);
+		expect(validateCvUpload('empty.txt', new Uint8Array(0)).ok).toBe(false);
+		expect(validateCvUpload('huge.txt', new Uint8Array(MAX_CV_BYTES + 1)).ok).toBe(false);
+
+		// XSS protection: candidate .html/.htm/.md are served inline only as text/plain
+		expect(describeCvFile('portfolio.html', txtBytes)).toMatchObject({
+			inlinePreviewMode: 'text',
+			inlineContentType: 'text/plain; charset=utf-8'
+		});
+		expect(describeCvFile('cv.md', txtBytes)).toMatchObject({
+			inlinePreviewMode: 'text',
+			inlineContentType: 'text/plain; charset=utf-8'
+		});
+		expect(describeCvFile('resume.pdf', pdfBytes)).toMatchObject({
+			inlinePreviewMode: 'pdf',
+			inlineContentType: 'application/pdf'
+		});
+		expect(describeCvFile('cv.docx', docxBytes)).toMatchObject({
+			inlinePreviewMode: 'download',
+			inlineContentType: 'application/octet-stream'
+		});
+	});
+
+	it('persists optional linkedin_url through on-page Step 3 submission', async () => {
+		const id = await upsertStep1Attempt({
+			passed: true,
+			links: [
+				{
+					url: 'https://ourworldindata.org/air-pollution',
+					normalizedUrl: 'https://ourworldindata.org/air-pollution',
+					reachable: true,
+					status: 200,
+					botProtected: false,
+					isBareHomepage: false,
+					title: 'Air Pollution',
+					description: null,
+					error: null,
+					why: 'Baseline global charts.'
+				}
+			],
+			score: 7,
+			feedback: 'Good.',
+			internalNotes: 'Solid.',
+			inspectedDevtools: false,
+			clearedSky: false,
+			openedNotes: false
+		});
+
+		await saveStep2Submission({
+			id,
+			lens: 'geospatial-ml',
+			problem: 'Check bias in winter PM2.5.',
+			solution: 'Verify against ground stations.',
+			score: 7,
+			internalNotes: 'Good.',
+			inspectedDevtools: false,
+			clearedSky: false,
+			openedNotes: false,
+			awaitingOnPageStep3: true
+		});
+
+		const done = await completeOnPageStep3Submission({
+			id,
+			name: 'Sana Tariq',
+			email: 'sana@example.org',
+			githubUrl: 'https://github.com/sana-tariq',
+			linkedinUrl: 'https://linkedin.com/in/sana-tariq',
+			repoRef: null,
+			whyAirPollution: 'Want to help trace winter smog across Punjab.',
+			whyWordCount: 9,
+			cvFilename: `${id}_cv.md`,
+			cvOriginalName: 'sana_cv.md',
+			cvSizeBytes: 2048,
+			inspectedDevtools: false,
+			clearedSky: false
+		});
+
+		expect(done?.github_url).toBe('https://github.com/sana-tariq');
+		expect(done?.linkedin_url).toBe('https://linkedin.com/in/sana-tariq');
+		expect(done?.cv_original_name).toBe('sana_cv.md');
 	});
 });

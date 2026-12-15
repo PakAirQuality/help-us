@@ -77,7 +77,7 @@ Our ground-monitoring ingestion is already operational. Across 240 million peopl
 
 1. **Step 01 — What you read:** Submit 3 specific URLs and one plain sentence each on why (\`POST ${siteUrl}/api/step1\`).
 2. **Step 02 — What you'd build (or something sharp you've built):** Open-ended prompt on an idea you would love to explore around air/environmental data — or a project that shows how you build and verify — followed by your primary craft lens (\`POST ${siteUrl}/api/step2\`).
-3. **Step 03 — Human in the loop:** Completed directly on the page right after Step 02: your ~200-word note on why air pollution (230-word hard cap), name, GitHub/portfolio/work link, email, and PDF CV (\`POST ${siteUrl}/api/step3\`). A human at PAQI reads every completed dossier directly and can send a personal shortlist follow-up question link (\`/?ticket=<uuid>\`) answered on the same page.
+3. **Step 03 — Human in the loop:** Completed directly on the page right after Step 02: your ~200-word note on why air pollution (230-word hard cap), name, GitHub/portfolio/work link, optional LinkedIn URL, email, and CV file (PDF, Markdown, HTML, TXT, DOCX, etc.) (\`POST ${siteUrl}/api/step3\`). A human at PAQI reads every completed dossier directly and can send a personal shortlist follow-up question link (\`/?ticket=<uuid>\`) answered on the same page.
 
 ## References & Reading
 

@@ -66,6 +66,7 @@
 	let name = $state('');
 	let email = $state('');
 	let githubUrl = $state('');
+	let linkedinUrl = $state('');
 	let repoRef = $state('');
 	let humanAnswer = $state('');
 	let whyAirPollution = $state('');
@@ -158,6 +159,7 @@
 	const essayWords = $derived(countWords(whyAirPollution));
 	const validEmail = $derived(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()));
 	const validWorkUrl = $derived(looksFetchableUrl(githubUrl));
+	const validLinkedinUrl = $derived(looksFetchableUrl(linkedinUrl));
 
 	// Friendly live nudge if the 200-word note opens with generic AI throat-clearing
 	const hasGenericPreamble = $derived(
@@ -332,7 +334,7 @@
 			if (!data.ticketContext?.alreadyHasCv) {
 				if (essayWords < 50) return `Write your ~200-word note (${essayWords}/200 words).`;
 				if (essayWords > 230) return `Trim ${essayWords - 230} words to stay under the 230-word cap.`;
-				if (!cvFile) return 'Attach your CV or portfolio summary as a PDF.';
+				if (!cvFile) return 'Attach your CV or portfolio file.';
 			}
 			return '✓ Ready — send your reply directly to PAQI.';
 		}
@@ -347,7 +349,7 @@
 				return 'Add your name, GitHub/portfolio/work link, and email.';
 			}
 			if (!cvFile) {
-				return 'Final piece: attach your CV or portfolio summary as a PDF (max 5 MB).';
+				return 'Final piece: attach your CV (PDF, MD, HTML, TXT, DOCX, etc. — max 5 MB).';
 			}
 			return '✓ Everything ready — submit your application to PAQI.';
 		}
@@ -429,6 +431,7 @@
 			name,
 			email,
 			github_url: githubUrl,
+			linkedin_url: linkedinUrl,
 			lens,
 			problem,
 			solution,
@@ -479,6 +482,7 @@
 		name = '';
 		email = '';
 		githubUrl = '';
+		linkedinUrl = '';
 		lens = 'geospatial-ml';
 		problem = '';
 		solution = '';
@@ -526,6 +530,7 @@
 						name,
 						email,
 						githubUrl,
+						linkedinUrl,
 						lens,
 						problem,
 						solution,
@@ -662,6 +667,7 @@
 					if (typeof d.name === 'string') name = d.name;
 					if (typeof d.email === 'string') email = d.email;
 					if (typeof d.githubUrl === 'string') githubUrl = d.githubUrl;
+					if (typeof d.linkedinUrl === 'string') linkedinUrl = d.linkedinUrl;
 					if (typeof d.lens === 'string') lens = d.lens;
 					if (typeof d.problem === 'string') problem = d.problem;
 					if (typeof d.solution === 'string') solution = d.solution;
@@ -868,7 +874,7 @@
 			return;
 		}
 		if (!cvFile) {
-			step3Error = 'Attach your CV or portfolio summary as a PDF (max 5 MB).';
+			step3Error = 'Attach your CV or portfolio file (PDF, MD, HTML, TXT, DOCX, etc. — max 5 MB).';
 			return;
 		}
 
@@ -882,6 +888,7 @@
 			fd.set('name', name);
 			fd.set('email', email);
 			fd.set('github_url', githubUrl);
+			if (linkedinUrl.trim()) fd.set('linkedin_url', linkedinUrl);
 			fd.set('repo_ref', repoRef);
 			fd.set('opened_notes', String(openedNotes));
 			fd.set('why_air_pollution', whyAirPollution);
@@ -920,7 +927,7 @@
 				return;
 			}
 			if (!cvFile) {
-				step3Error = 'Attach your CV or portfolio summary as a PDF (max 5 MB).';
+				step3Error = 'Attach your CV or portfolio file (PDF, MD, HTML, TXT, DOCX, etc. — max 5 MB).';
 				return;
 			}
 		}
@@ -1302,6 +1309,15 @@
 												class="underline">{data.ticketContext.githubUrl}</a
 											>
 										{/if}
+										{#if safeExternalHttpUrl(data.ticketContext.linkedinUrl)}
+											·
+											<a
+												href={safeExternalHttpUrl(data.ticketContext.linkedinUrl)}
+												target="_blank"
+												rel="noopener noreferrer"
+												class="underline">{data.ticketContext.linkedinUrl}</a
+											>
+										{/if}
 									</div>
 									{#if data.ticketContext.problem}
 										<p
@@ -1389,11 +1405,10 @@
 
 											<label class="block">
 												<span class="mb-1 block text-xs">
-													cv or portfolio summary (PDF, max 5 MB)
+													cv or portfolio file (PDF, MD, HTML, TXT, DOCX, etc. — max 5 MB)
 												</span>
 												<input
 													type="file"
-													accept="application/pdf,.pdf"
 													required
 													onchange={(e) => {
 														cvFile = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
@@ -1898,7 +1913,7 @@
 										>
 											<div class="font-semibold" style="color: var(--success);">
 												✓ {step3DoneMsg ||
-													'Application complete. Your answers and PDF are now in PAQI’s candidate pool.'}
+													'Application complete. Your answers and CV are now in PAQI’s candidate pool.'}
 											</div>
 											<div style="color: var(--muted);">
 												Someone on the PAQI team reads every completed dossier directly. If we
@@ -1959,7 +1974,7 @@
 												{/if}
 											</div>
 
-											<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+											<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 												<div>
 													<label
 														for="cand-name"
@@ -1978,27 +1993,6 @@
 														bind:value={name}
 														oninput={persistDraft}
 														placeholder="Full name"
-														class="terminal-input text-xs"
-													/>
-												</div>
-												<div>
-													<label
-														for="cand-work"
-														class="mb-1 flex justify-between text-xs"
-														style="color: var(--muted);"
-													>
-														<span>github, portfolio, or work url</span>
-														{#if validWorkUrl}
-															<span style="color: var(--success);">✓</span>
-														{/if}
-													</label>
-													<input
-														id="cand-work"
-														type="url"
-														required
-														bind:value={githubUrl}
-														oninput={persistDraft}
-														placeholder="https://..."
 														class="terminal-input text-xs"
 													/>
 												</div>
@@ -2023,12 +2017,53 @@
 														class="terminal-input text-xs"
 													/>
 												</div>
+												<div>
+													<label
+														for="cand-work"
+														class="mb-1 flex justify-between text-xs"
+														style="color: var(--muted);"
+													>
+														<span>github, portfolio, or work url</span>
+														{#if validWorkUrl}
+															<span style="color: var(--success);">✓</span>
+														{/if}
+													</label>
+													<input
+														id="cand-work"
+														type="url"
+														required
+														bind:value={githubUrl}
+														oninput={persistDraft}
+														placeholder="https://github.com/..."
+														class="terminal-input text-xs"
+													/>
+												</div>
+												<div>
+													<label
+														for="cand-linkedin"
+														class="mb-1 flex justify-between text-xs"
+														style="color: var(--muted);"
+													>
+														<span>linkedin url (optional)</span>
+														{#if validLinkedinUrl}
+															<span style="color: var(--success);">✓</span>
+														{/if}
+													</label>
+													<input
+														id="cand-linkedin"
+														type="url"
+														bind:value={linkedinUrl}
+														oninput={persistDraft}
+														placeholder="https://linkedin.com/in/..."
+														class="terminal-input text-xs"
+													/>
+												</div>
 											</div>
 
 											<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 												<label class="block">
 													<span class="mb-1 flex items-center justify-between text-xs">
-														<span>cv or portfolio summary (PDF, max 5 MB)</span>
+														<span>cv or portfolio file (PDF, MD, HTML, TXT, DOCX, etc. — max 5 MB)</span>
 														{#if cvFile}
 															<span style="color: var(--success);">
 																✓ {Math.max(1, Math.round(cvFile.size / 1024))} KB
@@ -2037,7 +2072,6 @@
 													</span>
 													<input
 														type="file"
-														accept="application/pdf,.pdf"
 														required
 														onchange={(e) => {
 															cvFile = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
@@ -2078,7 +2112,7 @@
 												>
 													<div class="flex items-center justify-between gap-2">
 														<span style="color: var(--text);">
-															Verifying PDF &amp; saving your application — please wait...
+															Uploading CV &amp; saving your application — please wait...
 														</span>
 														<span class="tabular-nums font-semibold" style="color: var(--accent);">
 															⏱ {formatElapsed(step3ElapsedMs)}
@@ -2114,7 +2148,7 @@
 									style="border-color: var(--border); color: var(--dim);"
 								>
 									[03 / 03] human in the loop — unlocks right here on this page after Step 02 (your
-									~200-word note on why air pollution, contact &amp; work link, and PDF CV — read
+									~200-word note on why air pollution, GitHub / LinkedIn &amp; contact, and CV — read
 									directly by a human at PAQI).
 								</div>
 							{/if}
