@@ -141,7 +141,7 @@ export const POST: RequestHandler = async (event) => {
 
 		const cfg = getConfig();
 		const magicUrl = `${cfg.publicSiteUrl}/?ticket=${encodeURIComponent(approved.ticket)}`;
-		let mailTransport: 'brevo' | 'resend' | 'console' | 'failed' = 'console';
+		let mailTransport: 'cloudflare' | 'resend' | 'brevo' | 'console' | 'failed' = 'console';
 
 		if (approved.candidate.email) {
 			const alreadyCompleted = Boolean(

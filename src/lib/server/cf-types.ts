@@ -30,6 +30,24 @@ export interface R2Bucket {
 	delete(keys: string | string[]): Promise<void>;
 }
 
+export interface CfEmailAddress {
+	email: string;
+	name?: string;
+}
+
+export interface CfEmailMessage {
+	from: string | CfEmailAddress;
+	to: string | string[] | CfEmailAddress | Array<string | CfEmailAddress>;
+	replyTo?: string | CfEmailAddress;
+	subject: string;
+	text?: string;
+	html?: string;
+}
+
+export interface CfEmailBinding {
+	send(message: CfEmailMessage): Promise<{ messageId?: string } | void>;
+}
+
 export interface CfExecutionContext {
 	waitUntil(promise: Promise<unknown>): void;
 }
@@ -37,6 +55,7 @@ export interface CfExecutionContext {
 export interface CfPlatformEnv {
 	DB?: D1Database;
 	UPLOADS?: R2Bucket;
+	EMAIL?: CfEmailBinding;
 	NODE_ENV?: string;
 	PUBLIC_SITE_URL?: string;
 	GEMINI_API_KEY?: string;

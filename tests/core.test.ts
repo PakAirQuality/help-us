@@ -12,8 +12,9 @@ import {
 } from '../src/lib/server/analytics';
 import { isAllowedAdminEmail } from '../src/lib/server/auth';
 import { signToken, verifyAdminSecret, verifyToken } from '../src/lib/server/crypto';
-import { escapeXml } from '../src/lib/server/eval';
+import { escapeXml, evaluateStep1Links } from '../src/lib/server/eval';
 import { getClientIp } from '../src/lib/server/ip';
+import { textToSimpleHtml } from '../src/lib/server/mail';
 import { deletePdf, getPdf, putPdf } from '../src/lib/server/storage';
 import { ADMIRED_ORGS, CRAFT_REFERENCES } from '../src/lib/links';
 import { containsSourceSecretCode } from '../src/lib/signals';
@@ -583,5 +584,68 @@ describe('zero-dependency privacy-first visitor & funnel analytics', () => {
 				expect.objectContaining({ country: 'GB', city: 'London', uniques: 1 })
 			])
 		);
+	});
+});
+
+describe('Step 1 forgiving evaluation & email HTML rendering', () => {
+	it('allows reachable top-level homepages with brief honest notes', async () => {
+		const prevGemini = process.env.GEMINI_API_KEY;
+		const prevGoogle = process.env.GOOGLE_API_KEY;
+		try {
+			delete process.env.GEMINI_API_KEY;
+			delete process.env.GOOGLE_API_KEY;
+			const res = await evaluateStep1Links([
+				{
+					url: 'https://ourworldindata.org',
+					normalizedUrl: 'https://ourworldindata.org/',
+					reachable: true,
+					status: 200,
+					botProtected: false,
+					isBareHomepage: true,
+					title: 'Our World in Data',
+					description: null,
+					error: null,
+					why: 'Clear environmental data charts.'
+				},
+				{
+					url: 'https://climatetrace.org',
+					normalizedUrl: 'https://climatetrace.org/',
+					reachable: true,
+					status: 200,
+					botProtected: false,
+					isBareHomepage: true,
+					title: 'Climate TRACE',
+					description: null,
+					error: null,
+					why: 'Satellite emissions tracking.'
+				},
+				{
+					url: 'https://openaq.org',
+					normalizedUrl: 'https://openaq.org/',
+					reachable: true,
+					status: 200,
+					botProtected: false,
+					isBareHomepage: true,
+					title: 'OpenAQ',
+					description: null,
+					error: null,
+					why: 'Open air quality network.'
+				}
+			]);
+			expect(res.pass).toBe(true);
+		} finally {
+			if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+			if (prevGoogle !== undefined) process.env.GOOGLE_API_KEY = prevGoogle;
+		}
+	});
+
+	it('escapes HTML and linkifies magic links in email HTML', () => {
+		const html = textToSimpleHtml(
+			'Hi <script>alert(1)</script>,\n\n> Why winter inversion?\n\nOpen:\nhttps://help-us.hawanama.org/?ticket=abc-123'
+		);
+		expect(html).not.toContain('<script>');
+		expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+		expect(html).toContain('<blockquote');
+		expect(html).toContain('href="https://help-us.hawanama.org/?ticket=abc-123"');
 	});
 });

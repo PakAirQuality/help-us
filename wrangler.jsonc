@@ -36,11 +36,17 @@
 			"bucket_name": "paqi-help-us-uploads"
 		}
 	],
+	"send_email": [
+		{
+			"name": "EMAIL"
+		}
+	],
 	"vars": {
 		"PUBLIC_SITE_URL": "https://help-us.hawanama.org",
 		"GEMINI_MODEL": "gemini-4-hydrogen",
 		"HAWANAMA_API_BASE": "https://hawanama-152782825429.asia-south1.run.app/api/v1",
 		"MAIL_FROM": "PAQI / Hawanama <noreply@hawanama.org>",
+		"NOTIFY_EMAIL": "abidomar@pakairquality.com",
 		"ADMIN_ALLOWED_DOMAINS": "pakairquality.com"
 	}
 }
