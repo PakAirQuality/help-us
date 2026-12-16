@@ -13,7 +13,7 @@ import {
 import { getClientIp, isHttpsRequest } from '$lib/server/ip';
 import { sendMail } from '$lib/server/mail';
 import { checkRateLimit } from '$lib/server/ratelimit';
-import { safeExternalHttpUrl } from '$lib/url';
+import { normalizeUserUrl, safeExternalHttpUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async (event) => {
@@ -75,19 +75,19 @@ export const POST: RequestHandler = async (event) => {
 			return json({ error: 'Candidate name is required.' }, { status: 400 });
 		}
 		const rawGithubInput = typeof body.github_url === 'string' ? body.github_url.trim() : '';
-		const safeGithub = rawGithubInput ? safeExternalHttpUrl(rawGithubInput, 400) : null;
+		const safeGithub = rawGithubInput ? normalizeUserUrl(rawGithubInput, 400) : null;
 		if (rawGithubInput && !safeGithub) {
 			return json(
-				{ error: 'Portfolio / GitHub URL must start with https:// or http://.' },
+				{ error: 'Portfolio / GitHub URL must be a valid web link (e.g. github.com/...).' },
 				{ status: 400 }
 			);
 		}
 		const rawLinkedinInput =
 			typeof body.linkedin_url === 'string' ? body.linkedin_url.trim() : '';
-		const safeLinkedin = rawLinkedinInput ? safeExternalHttpUrl(rawLinkedinInput, 400) : null;
+		const safeLinkedin = rawLinkedinInput ? normalizeUserUrl(rawLinkedinInput, 400) : null;
 		if (rawLinkedinInput && !safeLinkedin) {
 			return json(
-				{ error: 'LinkedIn URL must start with https:// or http://.' },
+				{ error: 'LinkedIn URL must be a valid web link (e.g. linkedin.com/in/...).' },
 				{ status: 400 }
 			);
 		}

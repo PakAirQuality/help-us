@@ -664,7 +664,7 @@ export async function completeOnPageStep3Submission(params: {
 	id: string;
 	name: string;
 	email: string;
-	githubUrl: string;
+	githubUrl: string | null;
 	linkedinUrl?: string | null;
 	repoRef: string | null;
 	whyAirPollution: string;
@@ -706,11 +706,11 @@ export async function completeOnPageStep3Submission(params: {
 		     opened_notes = MAX(opened_notes, ?),
 		     found_deck_egg = MAX(found_deck_egg, ?),
 		     used_secret_code = MAX(used_secret_code, ?)
-		 WHERE id = ? AND status IN ('STEP2_PASSED', 'PENDING_HUMAN', 'APPROVED_STEP3', 'COMPLETED')`,
+		 WHERE id = ? AND status IN ('STEP1_PASSED', 'STEP2_PASSED', 'PENDING_HUMAN', 'APPROVED_STEP3', 'COMPLETED')`,
 		now,
 		params.name,
 		params.email,
-		params.githubUrl,
+		params.githubUrl ?? null,
 		params.linkedinUrl ?? null,
 		params.repoRef,
 		params.whyAirPollution,
@@ -728,6 +728,80 @@ export async function completeOnPageStep3Submission(params: {
 	);
 	if (res.changes === 0) return null;
 	return getCandidateById(params.id);
+}
+
+/**
+ * Fallback insert if a candidate's Step 1/draft cookie was cleared before Step 3 submit:
+ * preserves their Step 3 essay, links, and uploaded CV instead of dropping the application.
+ */
+export async function createDirectCompletedSubmission(params: {
+	id?: string;
+	name: string;
+	email: string;
+	githubUrl: string | null;
+	linkedinUrl?: string | null;
+	lens?: string | null;
+	problem?: string | null;
+	solution?: string | null;
+	repoRef: string | null;
+	whyAirPollution: string;
+	whyWordCount: number;
+	cvFilename: string;
+	cvOriginalName: string;
+	cvSizeBytes: number;
+	inspectedDevtools: boolean;
+	clearedSky: boolean;
+	openedNotes?: boolean;
+	foundDeckEgg?: boolean;
+}): Promise<CandidateRow> {
+	const db = await ensureDbSchema();
+	const id = params.id || mintId();
+	const now = new Date().toISOString();
+	const hasSecret = containsSourceSecretCode(
+		params.name,
+		params.githubUrl,
+		params.linkedinUrl,
+		params.problem,
+		params.solution,
+		params.repoRef,
+		params.whyAirPollution
+	);
+
+	await db.run(
+		`INSERT INTO candidates (
+			id, created_at, updated_at, step2_at, completed_at,
+			status, pool_stage, links_json,
+			step1_score, step1_feedback, step1_internal_notes,
+			name, email, github_url, linkedin_url, lens, problem, solution, repo_ref,
+			why_air_pollution, why_word_count, cv_filename, cv_original_name, cv_size_bytes,
+			inspected_devtools, cleared_sky, opened_notes, found_deck_egg, used_secret_code
+		) VALUES (?, ?, ?, ?, ?, 'COMPLETED', 'UNTRIAGED', '[]', 6, 'Recovered Step 3 submission', '[direct Step 3 fallback — session cookie missing/expired]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id,
+		now,
+		now,
+		now,
+		now,
+		params.name,
+		params.email,
+		params.githubUrl ?? null,
+		params.linkedinUrl ?? null,
+		params.lens || 'geospatial-ml',
+		params.problem || null,
+		params.solution || null,
+		params.repoRef,
+		params.whyAirPollution,
+		params.whyWordCount,
+		params.cvFilename,
+		params.cvOriginalName,
+		params.cvSizeBytes,
+		params.inspectedDevtools ? 1 : 0,
+		params.clearedSky ? 1 : 0,
+		params.openedNotes ? 1 : 0,
+		params.foundDeckEgg ? 1 : 0,
+		hasSecret ? 1 : 0
+	);
+
+	return (await getCandidateById(id))!;
 }
 
 export async function saveFollowupReply(params: {

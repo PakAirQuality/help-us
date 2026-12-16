@@ -10,7 +10,7 @@
 	import XkcdPopover from '$lib/components/XkcdPopover.svelte';
 	import { ADMIRED_ORGS, CRAFT_REFERENCES, PAQI_REFERENCES } from '$lib/links';
 	import { containsSourceSecretCode } from '$lib/signals';
-	import { safeExternalHttpUrl } from '$lib/url';
+	import { normalizeUserUrl, safeExternalHttpUrl } from '$lib/url';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -136,22 +136,12 @@
 	}
 
 	function looksFetchableUrl(raw: string): boolean {
-		const trimmed = raw.trim();
-		if (!trimmed || trimmed.length < 10) return false;
-		try {
-			const u = new URL(trimmed);
-			return (
-				(u.protocol === 'https:' || u.protocol === 'http:') &&
-				u.hostname.includes('.') &&
-				!u.hostname.endsWith('.')
-			);
-		} catch {
-			return false;
-		}
+		return Boolean(normalizeUserUrl(raw));
 	}
 
 	function normalizeCompareUrl(raw: string): string {
-		return raw.trim().toLowerCase().replace(/\/+$/, '');
+		const norm = normalizeUserUrl(raw) || raw.trim();
+		return norm.toLowerCase().replace(/\/+$/, '');
 	}
 
 	const problemWords = $derived(countWords(problem));
@@ -160,6 +150,7 @@
 	const validEmail = $derived(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()));
 	const validWorkUrl = $derived(looksFetchableUrl(githubUrl));
 	const validLinkedinUrl = $derived(looksFetchableUrl(linkedinUrl));
+	const hasAnyProfileUrl = $derived(validWorkUrl || validLinkedinUrl);
 
 	// Friendly live nudge if the 200-word note opens with generic AI throat-clearing
 	const hasGenericPreamble = $derived(
@@ -169,7 +160,7 @@
 	);
 
 	interface LinkCheck {
-		state: 'empty' | 'bad_url' | 'duplicate' | 'unreachable' | 'bare_home' | 'need_why' | 'ready';
+		state: 'empty' | 'bad_url' | 'duplicate' | 'unreachable' | 'need_why' | 'ready';
 		label: string;
 		color: string;
 		urlOk: boolean;
@@ -200,10 +191,10 @@
 			if (!looksFetchableUrl(rawUrl)) {
 				return {
 					state: 'bad_url',
-					label: '◐ enter full https://... link',
+					label: '◐ enter domain or https:// link',
 					color: 'var(--muted)',
 					urlOk: false,
-					whyOk: whyWords >= 4
+					whyOk: whyWords >= 2
 				};
 			}
 			const firstIdx = seen.get(normalizeCompareUrl(rawUrl));
@@ -213,31 +204,22 @@
 					label: `⚠ duplicate of link 0${firstIdx + 1}`,
 					color: 'var(--warn)',
 					urlOk: false,
-					whyOk: whyWords >= 4
+					whyOk: whyWords >= 2
 				};
 			}
 			if (preview && preview.url === rawUrl && !preview.reachable) {
 				return {
 					state: 'unreachable',
-					label: '✗ host unreachable',
+					label: '✗ invalid or private host',
 					color: 'var(--danger)',
 					urlOk: false,
-					whyOk: whyWords >= 4
+					whyOk: whyWords >= 2
 				};
 			}
-			if (preview && preview.url === rawUrl && preview.isBareHomepage) {
-				return {
-					state: 'bare_home',
-					label: '⚠ bare homepage — link a specific piece',
-					color: 'var(--warn)',
-					urlOk: false,
-					whyOk: whyWords >= 4
-				};
-			}
-			if (whyWords < 4) {
+			if (whyWords < 2) {
 				return {
 					state: 'need_why',
-					label: whyWords === 0 ? '◐ add 1-sentence why' : '◐ add a few more words on why',
+					label: whyWords === 0 ? '◐ add 1-sentence why' : '◐ add a word or two on why',
 					color: 'var(--accent)',
 					urlOk: true,
 					whyOk: false
@@ -284,20 +266,20 @@
 			let p = 74;
 			const needsReply = Boolean(data.ticketContext?.humanQuestion);
 			if (!needsReply || countWords(humanAnswer) >= 5) p += 8;
-			if (essayWords >= 50 && essayWords <= 230) p += 10;
+			if (essayWords >= 15 && essayWords <= 350) p += 10;
 			if (cvFile) p += 6;
 			return Math.min(98, p);
 		}
 
 		if (step2Done) {
 			let p = 70;
-			if (essayWords >= 50 && essayWords <= 230) {
-				p += essayWords >= 120 ? 12 : 8;
-			} else if (essayWords > 10 && essayWords < 50) {
+			if (essayWords >= 15 && essayWords <= 350) {
+				p += essayWords >= 80 ? 12 : 8;
+			} else if (essayWords > 4) {
 				p += 4;
 			}
 			if (name.trim().length >= 2) p += 4;
-			if (validWorkUrl) p += 4;
+			if (hasAnyProfileUrl) p += 4;
 			if (validEmail) p += 4;
 			if (cvFile) p += 4;
 			return Math.min(98, p);
@@ -305,10 +287,10 @@
 
 		if (step1Passed) {
 			let p = 35;
-			if (problemWords >= 12 && problemWords <= 150) p += 15;
+			if (problemWords >= 5 && problemWords <= 350) p += 15;
 			else if (problemWords > 0) p += 6;
 
-			if (solutionWords >= 15 && solutionWords <= 200) p += 15;
+			if (solutionWords >= 5 && solutionWords <= 400) p += 15;
 			else if (solutionWords > 0) p += 6;
 
 			return Math.min(68, p);
@@ -328,25 +310,25 @@
 			return '✓ Application complete (100%) — a human on the PAQI team reads every dossier and resume directly.';
 		}
 		if (isTicketMode) {
-			if (data.ticketContext?.humanQuestion && countWords(humanAnswer) < 4) {
+			if (data.ticketContext?.humanQuestion && countWords(humanAnswer) < 2) {
 				return 'Reply to PAQI’s personal follow-up question below.';
 			}
 			if (!data.ticketContext?.alreadyHasCv) {
-				if (essayWords < 50) return `Write your ~200-word note (${essayWords}/200 words).`;
-				if (essayWords > 230) return `Trim ${essayWords - 230} words to stay under the 230-word cap.`;
+				if (essayWords < 15) return `Write your ~200-word note (${essayWords}/200 words).`;
+				if (essayWords > 350) return `Trim ${essayWords - 350} words to stay under the 350-word cap.`;
 				if (!cvFile) return 'Attach your CV or portfolio file.';
 			}
 			return '✓ Ready — send your reply directly to PAQI.';
 		}
 		if (step2Done) {
-			if (essayWords < 50) {
+			if (essayWords < 15) {
 				return `Step 03 unlocked right below — write your ~200-word note (${essayWords}/200 words).`;
 			}
-			if (essayWords > 230) {
-				return `Trim ${essayWords - 230} words to stay within the 230-word hard cap.`;
+			if (essayWords > 350) {
+				return `Trim ${essayWords - 350} words to stay within the 350-word limit.`;
 			}
-			if (!name.trim() || !validWorkUrl || !validEmail) {
-				return 'Add your name, GitHub/portfolio/work link, and email.';
+			if (!name.trim() || !hasAnyProfileUrl || !validEmail) {
+				return 'Add your name, email, and either a GitHub/work or LinkedIn link.';
 			}
 			if (!cvFile) {
 				return 'Final piece: attach your CV (PDF, MD, HTML, TXT, DOCX, etc. — max 5 MB).';
@@ -354,12 +336,12 @@
 			return '✓ Everything ready — submit your application to PAQI.';
 		}
 		if (step1Passed) {
-			if (problemWords < 12) {
+			if (problemWords < 5) {
 				return 'Step 02 unlocked — share what you would love to explore or something sharp you built.';
 			}
-			if (problemWords > 150) return `Trim first answer by ${problemWords - 150} words.`;
-			if (solutionWords < 15) return 'Next: describe how you would approach and verify it.';
-			if (solutionWords > 200) return `Trim approach by ${solutionWords - 200} words.`;
+			if (problemWords > 350) return `Trim first answer by ${problemWords - 350} words.`;
+			if (solutionWords < 5) return 'Next: describe how you would approach and verify it.';
+			if (solutionWords > 400) return `Trim approach by ${solutionWords - 400} words.`;
 			return '✓ Step 02 ready — click continue to unlock Step 03 right below.';
 		}
 		if (readyPicksCount === 0) {
@@ -565,7 +547,8 @@
 
 	async function fetchLinkPreview(idx: number) {
 		const raw = links[idx]?.url?.trim() || '';
-		if (!looksFetchableUrl(raw)) {
+		const normalized = normalizeUserUrl(raw);
+		if (!normalized) {
 			if (!raw) {
 				linkPreviews[idx] = null;
 				linkPreviewLoading[idx] = false;
@@ -582,7 +565,7 @@
 			const res = await fetch('/api/preview', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ url: raw })
+				body: JSON.stringify({ url: normalized })
 			});
 			if (seq !== previewSeq[idx]) return;
 			if (!res.ok) {
@@ -591,7 +574,7 @@
 			}
 			const out = (await res.json()) as SocialPreview;
 			if (seq !== previewSeq[idx]) return;
-			linkPreviews[idx] = out;
+			linkPreviews[idx] = { ...out, url: raw };
 			persistDraft();
 		} catch {
 			// Ignore transient preview errors while typing
@@ -765,6 +748,29 @@
 		e.preventDefault();
 		step1Error = null;
 		step1Feedback = null;
+
+		const preparedLinks: Array<{ url: string; why: string }> = [];
+		const seen = new Set<string>();
+		for (let i = 0; i < 3; i++) {
+			const normalized = normalizeUserUrl(links[i]?.url || '');
+			const why = (links[i]?.why || '').trim();
+			if (!normalized) {
+				step1Error = `Link #${i + 1} needs a valid URL (e.g. ourworldindata.org or https://...).`;
+				return;
+			}
+			const dedupKey = normalized.toLowerCase().replace(/\/+$/, '');
+			if (seen.has(dedupKey)) {
+				step1Error = `Link #${i + 1} duplicates an earlier link — share 3 distinct URLs.`;
+				return;
+			}
+			seen.add(dedupKey);
+			if (!why) {
+				step1Error = `Add a short note on why link #${i + 1} stood out to you.`;
+				return;
+			}
+			preparedLinks.push({ url: normalized, why });
+		}
+
 		step1Busy = true;
 		persistDraft();
 		startStopwatch((ms) => {
@@ -775,7 +781,7 @@
 			const res = await fetch('/api/step1', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ links, openedNotes })
+				body: JSON.stringify({ links: preparedLinks, openedNotes })
 			});
 			const out = await res.json();
 			if (!res.ok) {
@@ -825,6 +831,16 @@
 	async function submitStep2(e: SubmitEvent) {
 		e.preventDefault();
 		step2Error = null;
+
+		if (problemWords < 5 || problemWords > 350) {
+			step2Error = `Keep your first answer between 5 and 350 words (currently ${problemWords}).`;
+			return;
+		}
+		if (solutionWords < 5 || solutionWords > 400) {
+			step2Error = `Keep your approach & verification answer between 5 and 400 words (currently ${solutionWords}).`;
+			return;
+		}
+
 		step2Busy = true;
 		persistDraft();
 		startStopwatch((ms) => {
@@ -848,6 +864,7 @@
 				step2Error = out.error || 'Could not save Step 2.';
 				return;
 			}
+			if (out.session_token) sessionToken = out.session_token;
 			const firstUnlock = !step2Done;
 			step2Done = true;
 			editingStep2 = false;
@@ -869,8 +886,30 @@
 		step3Error = null;
 		persistDraft();
 
-		if (essayWords < 50 || essayWords > 230) {
-			step3Error = `Keep your note between 50 and 230 words (target ~200 words; currently ${essayWords}).`;
+		if (essayWords < 15 || essayWords > 350) {
+			step3Error = `Keep your note between 15 and 350 words (target ~200 words; currently ${essayWords}).`;
+			return;
+		}
+		if (!name.trim()) {
+			step3Error = 'Enter your name.';
+			return;
+		}
+		if (!validEmail) {
+			step3Error = 'Enter a valid email address so our team can reach you.';
+			return;
+		}
+		const normGithub = githubUrl.trim() ? normalizeUserUrl(githubUrl) : null;
+		const normLinkedin = linkedinUrl.trim() ? normalizeUserUrl(linkedinUrl) : null;
+		if (githubUrl.trim() && !normGithub) {
+			step3Error = 'Enter a valid GitHub, portfolio, or work URL (e.g. github.com/you).';
+			return;
+		}
+		if (linkedinUrl.trim() && !normLinkedin) {
+			step3Error = 'Enter a valid LinkedIn URL (e.g. linkedin.com/in/you).';
+			return;
+		}
+		if (!normGithub && !normLinkedin) {
+			step3Error = 'Enter at least one link: GitHub / portfolio URL or LinkedIn URL.';
 			return;
 		}
 		if (!cvFile) {
@@ -885,13 +924,16 @@
 		try {
 			const fd = new FormData();
 			if (sessionToken) fd.set('session_token', sessionToken);
-			fd.set('name', name);
-			fd.set('email', email);
-			fd.set('github_url', githubUrl);
-			if (linkedinUrl.trim()) fd.set('linkedin_url', linkedinUrl);
-			fd.set('repo_ref', repoRef);
+			fd.set('name', name.trim());
+			fd.set('email', email.trim());
+			if (normGithub) fd.set('github_url', normGithub);
+			if (normLinkedin) fd.set('linkedin_url', normLinkedin);
+			fd.set('repo_ref', repoRef.trim());
+			fd.set('lens', lens);
+			if (problem.trim()) fd.set('problem', problem.trim());
+			if (solution.trim()) fd.set('solution', solution.trim());
 			fd.set('opened_notes', String(openedNotes));
-			fd.set('why_air_pollution', whyAirPollution);
+			fd.set('why_air_pollution', whyAirPollution.trim());
 			fd.set('cv_file', cvFile);
 
 			const res = await fetch('/api/step3', {
@@ -921,9 +963,13 @@
 		step3Error = null;
 		persistDraft();
 
+		if (data.ticketContext.humanQuestion && !humanAnswer.trim()) {
+			step3Error = "Please reply to PAQI's follow-up question above.";
+			return;
+		}
 		if (!data.ticketContext.alreadyHasCv) {
-			if (essayWords < 50 || essayWords > 230) {
-				step3Error = `Keep your note between 50 and 230 words (target ~200 words; currently ${essayWords}).`;
+			if (essayWords < 15 || essayWords > 350) {
+				step3Error = `Keep your note between 15 and 350 words (target ~200 words; currently ${essayWords}).`;
 				return;
 			}
 			if (!cvFile) {
@@ -1339,7 +1385,7 @@
 											'Your reply is saved in our candidate pool — Abid and the PAQI team will follow up directly by email.'}
 									</div>
 								{:else}
-									<form onsubmit={submitTicketStep3} class="ascii-callout space-y-4">
+									<form onsubmit={submitTicketStep3} novalidate class="ascii-callout space-y-4">
 										<div class="text-xs font-semibold" style="color: var(--warn);">
 											[03 / 03] human in the loop · follow-up from PAQI
 										</div>
@@ -1382,13 +1428,13 @@
 														<span>why air pollution, and why you? (~200 words)</span>
 														<span
 															class="tabular-nums"
-															style="color: {essayWords > 230
+															style="color: {essayWords > 350
 																? 'var(--danger)'
-																: essayWords >= 140
+																: essayWords >= 120
 																	? 'var(--success)'
 																	: 'var(--muted)'};"
 														>
-															{essayWords} / 200 words (230 cap)
+															{essayWords} / 200 words (350 max)
 														</span>
 													</span>
 													<textarea
@@ -1539,14 +1585,14 @@
 										sentence each on why.
 									</p>
 
-									<form onsubmit={submitStep1} class="space-y-3">
+									<form onsubmit={submitStep1} novalidate class="space-y-3">
 										{#each links as item, idx}
 											{@const chk = linkChecks[idx]}
 											<div
 												class="rounded border p-2.5 transition-colors"
 												style="border-color: {chk.state === 'ready'
 													? 'color-mix(in srgb, var(--success) 55%, var(--border))'
-													: chk.state === 'duplicate' || chk.state === 'bare_home'
+													: chk.state === 'duplicate'
 														? 'var(--warn)'
 														: chk.state === 'unreachable'
 															? 'var(--danger)'
@@ -1554,12 +1600,12 @@
 											>
 												<div class="mb-1.5 flex items-center justify-between gap-2 text-[10px]">
 													<label for="url-{idx}" style="color: var(--dim);">
-														link 0{idx + 1} (https://...) &amp; 1-sentence why
+														link 0{idx + 1} (https:// or domain.com) &amp; 1-sentence why
 													</label>
 													<div class="flex items-center gap-2">
 														{#if item.why.length > 0}
 															<span class="tabular-nums" style="color: var(--dim);">
-																{item.why.length}/200
+																{item.why.length}/280
 															</span>
 														{/if}
 														<span class="font-medium" style="color: {chk.color};">{chk.label}</span>
@@ -1570,13 +1616,13 @@
 													<div>
 														<input
 															id="url-{idx}"
-															type="url"
-															required
+															type="text"
+															inputmode="url"
 															bind:value={item.url}
 															oninput={() => onUrlInput(idx)}
 															onpaste={() => onUrlPaste(idx)}
 															onblur={() => fetchLinkPreview(idx)}
-															placeholder="https://..."
+															placeholder="https://... or domain.com/..."
 															class="terminal-input text-xs"
 														/>
 													</div>
@@ -1584,8 +1630,7 @@
 														<input
 															id="why-{idx}"
 															type="text"
-															required
-															maxlength="200"
+															maxlength="280"
 															aria-label="1-sentence why for link 0{idx + 1}"
 															bind:value={item.why}
 															oninput={persistDraft}
@@ -1719,7 +1764,7 @@
 											shows how you work. Specific PAQI roadmap details come later once we talk.
 										</p>
 
-										<form onsubmit={submitStep2} class="space-y-3.5">
+										<form onsubmit={submitStep2} novalidate class="space-y-3.5">
 											<div>
 												<div
 													class="mb-1 flex justify-between text-xs"
@@ -1731,13 +1776,13 @@
 													>
 													<span
 														class="tabular-nums"
-														style="color: {problemWords > 150
+														style="color: {problemWords > 350
 															? 'var(--danger)'
-															: problemWords >= 12
+															: problemWords >= 5
 																? 'var(--success)'
 																: 'var(--dim)'};"
 													>
-														{problemWords >= 12 && problemWords <= 150 ? '✓ ' : ''}{problemWords} / 150 words
+														{problemWords >= 5 && problemWords <= 350 ? '✓ ' : ''}{problemWords} / 150 words (350 max)
 													</span>
 												</div>
 												<textarea
@@ -1745,7 +1790,6 @@
 													bind:value={problem}
 													oninput={persistDraft}
 													rows="4"
-													required
 													placeholder="An idea you'd want to tackle around satellite/SLCP data, atmospheric models, tools, or visual storytelling — or a real problem you solved recently."
 													class="terminal-input text-xs"
 												></textarea>
@@ -1755,9 +1799,9 @@
 												>
 													<div
 														class="h-full transition-[width] duration-200"
-														style="width: {Math.min(100, Math.round((problemWords / 150) * 100))}%; background: {problemWords > 150
+														style="width: {Math.min(100, Math.round((problemWords / 150) * 100))}%; background: {problemWords > 350
 															? 'var(--danger)'
-															: problemWords >= 12
+															: problemWords >= 5
 																? 'var(--success)'
 																: 'var(--accent)'};"
 													></div>
@@ -1774,13 +1818,13 @@
 													>
 													<span
 														class="tabular-nums"
-														style="color: {solutionWords > 200
+														style="color: {solutionWords > 400
 															? 'var(--danger)'
-															: solutionWords >= 15
+															: solutionWords >= 5
 																? 'var(--success)'
 																: 'var(--dim)'};"
 													>
-														{solutionWords >= 15 && solutionWords <= 200 ? '✓ ' : ''}{solutionWords} / 200 words
+														{solutionWords >= 5 && solutionWords <= 400 ? '✓ ' : ''}{solutionWords} / 200 words (400 max)
 													</span>
 												</div>
 												<textarea
@@ -1788,7 +1832,6 @@
 													bind:value={solution}
 													oninput={persistDraft}
 													rows="5"
-													required
 													placeholder="Datasets, imagery, code, agents, or visual workflow you would reach for — and how you check that the numbers or narrative actually hold up."
 													class="terminal-input text-xs"
 												></textarea>
@@ -1798,9 +1841,9 @@
 												>
 													<div
 														class="h-full transition-[width] duration-200"
-														style="width: {Math.min(100, Math.round((solutionWords / 200) * 100))}%; background: {solutionWords > 200
+														style="width: {Math.min(100, Math.round((solutionWords / 200) * 100))}%; background: {solutionWords > 400
 															? 'var(--danger)'
-															: solutionWords >= 15
+															: solutionWords >= 5
 																? 'var(--success)'
 																: 'var(--accent)'};"
 													></div>
@@ -1867,7 +1910,7 @@
 
 											<button
 												type="submit"
-												disabled={step2Busy || problemWords > 165 || solutionWords > 220}
+												disabled={step2Busy}
 												class="terminal-btn"
 											>
 												{step2Busy
@@ -1923,22 +1966,22 @@
 											</div>
 										</div>
 									{:else}
-										<form onsubmit={submitOnPageStep3} class="space-y-4">
+										<form onsubmit={submitOnPageStep3} novalidate class="space-y-4">
 											<div>
 												<label class="block" for="onpage-why-air">
 													<span class="mb-1 flex items-center justify-between text-xs">
 														<span>why air pollution, and why you? (~200 words)</span>
 														<span
 															class="tabular-nums"
-															style="color: {essayWords > 230
+															style="color: {essayWords > 350
 																? 'var(--danger)'
-																: essayWords >= 140
+																: essayWords >= 80
 																	? 'var(--success)'
-																	: essayWords >= 50
+																	: essayWords >= 15
 																		? 'var(--accent)'
 																		: 'var(--muted)'};"
 														>
-															{essayWords} / 200 words (230 cap)
+															{essayWords} / 200 words (15–350 range)
 														</span>
 													</span>
 													<textarea
@@ -1946,7 +1989,6 @@
 														bind:value={whyAirPollution}
 														oninput={persistDraft}
 														rows="6"
-														required
 														placeholder="Skip generic preamble ('Air pollution is one of the most pressing challenges...'). Tell us plainly why this problem matters to you and what kind of work you want to do."
 														class="terminal-input text-xs"
 													></textarea>
@@ -1958,9 +2000,9 @@
 												>
 													<div
 														class="h-full transition-[width] duration-200"
-														style="width: {Math.min(100, Math.round((essayWords / 200) * 100))}%; background: {essayWords > 230
+														style="width: {Math.min(100, Math.round((essayWords / 200) * 100))}%; background: {essayWords > 350
 															? 'var(--danger)'
-															: essayWords >= 140
+															: essayWords >= 80
 																? 'var(--success)'
 																: 'var(--accent)'};"
 													></div>
@@ -2030,11 +2072,11 @@
 													</label>
 													<input
 														id="cand-work"
-														type="url"
-														required
+														type="text"
+														inputmode="url"
 														bind:value={githubUrl}
 														oninput={persistDraft}
-														placeholder="https://github.com/..."
+														placeholder="github.com/... or portfolio URL"
 														class="terminal-input text-xs"
 													/>
 												</div>
@@ -2044,17 +2086,18 @@
 														class="mb-1 flex justify-between text-xs"
 														style="color: var(--muted);"
 													>
-														<span>linkedin url (optional)</span>
+														<span>linkedin url (either GitHub or LinkedIn works)</span>
 														{#if validLinkedinUrl}
 															<span style="color: var(--success);">✓</span>
 														{/if}
 													</label>
 													<input
 														id="cand-linkedin"
-														type="url"
+														type="text"
+														inputmode="url"
 														bind:value={linkedinUrl}
 														oninput={persistDraft}
-														placeholder="https://linkedin.com/in/..."
+														placeholder="linkedin.com/in/..."
 														class="terminal-input text-xs"
 													/>
 												</div>
@@ -2132,7 +2175,7 @@
 
 											<button
 												type="submit"
-												disabled={step3Busy || essayWords > 230}
+												disabled={step3Busy}
 												class="terminal-btn"
 											>
 												{step3Busy

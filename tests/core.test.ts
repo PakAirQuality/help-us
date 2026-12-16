@@ -40,7 +40,7 @@ import {
 	isPrivateOrReservedIp,
 	sanitizeSocialImageUrl
 } from '../src/lib/server/urlcheck';
-import { safeExternalHttpUrl } from '../src/lib/url';
+import { normalizeUserUrl, safeExternalHttpUrl } from '../src/lib/url';
 
 describe('aqi invariants (never clamp or zero-fill)', () => {
 	it('keeps null/undefined readings null instead of zero-filling', () => {
@@ -753,5 +753,70 @@ describe('multi-format CV uploads & LinkedIn persistence', () => {
 		expect(done?.github_url).toBe('https://github.com/sana-tariq');
 		expect(done?.linkedin_url).toBe('https://linkedin.com/in/sana-tariq');
 		expect(done?.cv_original_name).toBe('sana_cv.md');
+	});
+
+	it('normalizes bare domains and saves Step 3 with LinkedIn-only URL (githubUrl null)', async () => {
+		expect(normalizeUserUrl('github.com/user')).toBe('https://github.com/user');
+		expect(normalizeUserUrl('linkedin.com/in/user')).toBe('https://linkedin.com/in/user');
+		expect(normalizeUserUrl('ourworldindata.org')).toBe('https://ourworldindata.org/');
+		expect(normalizeUserUrl('javascript:alert(1)')).toBeNull();
+		expect(normalizeUserUrl('data:text/html,hi')).toBeNull();
+		expect(normalizeUserUrl('notadomain')).toBeNull();
+
+		const id = await upsertStep1Attempt({
+			passed: true,
+			links: [
+				{
+					url: 'https://openaq.org',
+					normalizedUrl: 'https://openaq.org/',
+					reachable: true,
+					status: 200,
+					botProtected: false,
+					isBareHomepage: true,
+					title: 'OpenAQ',
+					description: null,
+					error: null,
+					why: 'Open dataset.'
+				}
+			],
+			score: 7,
+			feedback: 'Good.',
+			internalNotes: 'Good.',
+			inspectedDevtools: false,
+			clearedSky: false,
+			openedNotes: false
+		});
+
+		await saveStep2Submission({
+			id,
+			lens: 'visual-storytelling',
+			problem: 'Animate inversion trapping.',
+			solution: 'Verify against ERA5 boundary-layer heights.',
+			score: 7,
+			internalNotes: 'Good.',
+			inspectedDevtools: false,
+			clearedSky: false,
+			openedNotes: false,
+			awaitingOnPageStep3: true
+		});
+
+		const liOnly = await completeOnPageStep3Submission({
+			id,
+			name: 'Ali Raza',
+			email: 'ali@example.org',
+			githubUrl: null,
+			linkedinUrl: 'https://linkedin.com/in/ali-raza',
+			repoRef: null,
+			whyAirPollution: 'Clear air data matters for Lahore.',
+			whyWordCount: 7,
+			cvFilename: `${id}_cv.txt`,
+			cvOriginalName: 'ali_cv.txt',
+			cvSizeBytes: 512,
+			inspectedDevtools: false,
+			clearedSky: false
+		});
+
+		expect(liOnly?.github_url).toBeNull();
+		expect(liOnly?.linkedin_url).toBe('https://linkedin.com/in/ali-raza');
 	});
 });

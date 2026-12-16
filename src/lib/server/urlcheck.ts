@@ -1,3 +1,5 @@
+import { normalizeUserUrl } from '$lib/url';
+
 export interface CheckedUrl {
 	url: string;
 	normalizedUrl: string;
@@ -33,7 +35,12 @@ const GENERIC_ROOT_DOMAINS = new Set([
 const ALLOWED_PORTS = new Set(['', '80', '443']);
 const MAX_REDIRECTS = 4;
 const MAX_HEAD_BYTES = 131_072; // 128 KB max bytes, stops early at </head>
-const REQUEST_TIMEOUT_MS = 4500;
+const REQUEST_TIMEOUT_MS = 6000;
+const BOT_BLOCKED_STATUSES = new Set([401, 403, 405, 406, 429, 451, 503, 999]);
+
+function isBotBlockedStatus(status: number): boolean {
+	return BOT_BLOCKED_STATUSES.has(status) || (status >= 520 && status <= 530);
+}
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 250;
 
@@ -439,9 +446,27 @@ function cacheResult(key: string, value: CheckedUrl): CheckedUrl {
 
 export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 	const trimmed = rawUrl.trim();
+	const normalizedInput = normalizeUserUrl(trimmed, 500);
+	if (!normalizedInput) {
+		return {
+			url: trimmed,
+			normalizedUrl: trimmed,
+			hostname: '',
+			siteName: null,
+			reachable: false,
+			status: null,
+			botProtected: false,
+			isBareHomepage: false,
+			title: null,
+			description: null,
+			image: null,
+			error: 'Invalid URL syntax (enter a valid domain or https://...)'
+		};
+	}
+
 	let parsed: URL;
 	try {
-		parsed = new URL(trimmed);
+		parsed = new URL(normalizedInput);
 	} catch {
 		return {
 			url: trimmed,
@@ -502,7 +527,7 @@ export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 		const finalHost = stripIpv6Brackets(finalUrl.hostname).toLowerCase().replace(/^www\./, '');
 		const deterministicImage = fallbackSocialImageForUrl(finalUrl);
 
-		if (status === 401 || status === 403 || status === 429) {
+		if (isBotBlockedStatus(status)) {
 			return cacheResult(cacheKey, {
 				url: trimmed,
 				normalizedUrl: finalUrl.toString(),
@@ -575,6 +600,24 @@ export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 		});
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : 'Connection failed';
+		const blockedBySafety =
+			msg.includes('not allowed') || msg.includes('Only http(s)') || msg.includes('Credentials');
+		if (!blockedBySafety) {
+			return cacheResult(cacheKey, {
+				url: trimmed,
+				normalizedUrl: parsed.toString(),
+				hostname: cleanHost,
+				siteName: cleanHost,
+				reachable: true,
+				status: null,
+				botProtected: true,
+				isBareHomepage,
+				title: null,
+				description: null,
+				image: fallbackSocialImageForUrl(parsed),
+				error: null
+			});
+		}
 		return {
 			url: trimmed,
 			normalizedUrl: parsed.toString(),
@@ -587,10 +630,7 @@ export async function verifyAndInspectUrl(rawUrl: string): Promise<CheckedUrl> {
 			title: null,
 			description: null,
 			image: null,
-			error:
-				msg.includes('aborted') || msg.includes('timeout') || msg.includes('Timed out')
-					? 'Timed out after 4.5s'
-					: msg
+			error: msg
 		};
 	}
 }

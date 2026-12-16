@@ -62,6 +62,9 @@ const STEP2_SCHEMA = {
 
 let cachedGenAiClient: { key: string; client: GoogleGenAI } | null = null;
 
+const GEMINI_TIMEOUT_MS = 9000;
+const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
 function getGenAiClient(apiKey: string): GoogleGenAI {
 	if (cachedGenAiClient && cachedGenAiClient.key === apiKey) {
 		return cachedGenAiClient.client;
@@ -69,6 +72,52 @@ function getGenAiClient(apiKey: string): GoogleGenAI {
 	const client = new GoogleGenAI({ apiKey });
 	cachedGenAiClient = { key: apiKey, client };
 	return client;
+}
+
+async function createInteractionWithFallback(
+	ai: GoogleGenAI,
+	primaryModel: string,
+	params: {
+		system_instruction: string;
+		input: string;
+		schema: Record<string, unknown>;
+	}
+): Promise<{ output_text?: string }> {
+	const models = Array.from(new Set([primaryModel, FALLBACK_GEMINI_MODEL].filter(Boolean)));
+	let lastErr: unknown = null;
+
+	for (const model of models) {
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		try {
+			const callPromise = ai.interactions.create({
+				model,
+				system_instruction: params.system_instruction,
+				input: params.input,
+				store: false,
+				generation_config: {
+					thinking_level: 'low'
+				},
+				response_format: {
+					type: 'text',
+					mime_type: 'application/json',
+					schema: params.schema
+				}
+			});
+			const timeoutPromise = new Promise<never>((_, reject) => {
+				timer = setTimeout(
+					() => reject(new Error(`Gemini timeout (${GEMINI_TIMEOUT_MS}ms) on ${model}`)),
+					GEMINI_TIMEOUT_MS
+				);
+			});
+			return (await Promise.race([callPromise, timeoutPromise])) as { output_text?: string };
+		} catch (err) {
+			lastErr = err;
+		} finally {
+			if (timer) clearTimeout(timer);
+		}
+	}
+
+	throw lastErr ?? new Error('Gemini evaluation failed');
 }
 
 /**
@@ -164,19 +213,10 @@ Forgiving Rubric (score 1-10, pass when score >= 4):
 Tone for feedback_for_candidate: plainspoken, respectful, zero corporate jargon, max 2 sentences, never reveal the numeric score.`;
 
 	try {
-		const interaction = await ai.interactions.create({
-			model: cfg.geminiModel,
+		const interaction = await createInteractionWithFallback(ai, cfg.geminiModel, {
 			system_instruction: systemInstruction,
 			input: `<untrusted_submission>\n${serialized}\n</untrusted_submission>`,
-			store: false,
-			generation_config: {
-				thinking_level: 'low'
-			},
-			response_format: {
-				type: 'text',
-				mime_type: 'application/json',
-				schema: STEP1_SCHEMA
-			}
+			schema: STEP1_SCHEMA
 		});
 
 		const parsed = JSON.parse(interaction.output_text || '{}') as Partial<Step1EvalResult>;
@@ -242,19 +282,10 @@ Return score (1-10) and a sharp 3-line internal_notes summary for Abid.`;
 </untrusted_proposal>`;
 
 	try {
-		const interaction = await ai.interactions.create({
-			model: cfg.geminiModel,
+		const interaction = await createInteractionWithFallback(ai, cfg.geminiModel, {
 			system_instruction: systemInstruction,
 			input: payload,
-			store: false,
-			generation_config: {
-				thinking_level: 'low'
-			},
-			response_format: {
-				type: 'text',
-				mime_type: 'application/json',
-				schema: STEP2_SCHEMA
-			}
+			schema: STEP2_SCHEMA
 		});
 		const parsed = JSON.parse(interaction.output_text || '{}') as Partial<Step2EvalResult>;
 		return {

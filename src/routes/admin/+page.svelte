@@ -202,6 +202,11 @@
 			if (res?.error) {
 				loginError = res.error.message || 'Could not start Google sign-in.';
 				googleBusy = false;
+				return;
+			}
+			const redirectUrl = (res?.data as { url?: string } | null | undefined)?.url;
+			if (redirectUrl) {
+				window.location.href = redirectUrl;
 			}
 		} catch {
 			loginError = 'Network error starting Google sign-in.';
@@ -534,11 +539,21 @@
 					</form>
 				</details>
 			{:else}
-				<form onsubmit={login} class="space-y-3">
+				<div class="rounded border p-3 text-xs space-y-1.5" style="border-color: var(--border); background: var(--bg);">
+					<div class="mono flex items-center justify-between font-semibold" style="color: var(--heading);">
+						<span>Google SSO (PAQI team)</span>
+						<span class="text-[11px]" style="color: var(--warn);">awaiting OAuth secrets</span>
+					</div>
+					<p class="leading-relaxed" style="color: var(--muted);">
+						Pending non-empty <code>GOOGLE_CLIENT_ID</code> &amp; <code>GOOGLE_CLIENT_SECRET</code> secrets on Worker <code>help-us</code>. Authorized redirect URI:
+						<code>https://help-us.hawanama.org/api/auth/callback/google</code>
+					</p>
+				</div>
+
+				<form onsubmit={login} class="space-y-3 border-t pt-3" style="border-color: var(--border);">
 					<p class="text-xs" style="color: var(--muted);">
-						Enter <code>ADMIN_TOKEN</code> from your environment to open the candidate pool,
-						answers, and resume archive. (Configure <code>GOOGLE_CLIENT_ID</code> &amp;
-						<code>GOOGLE_CLIENT_SECRET</code> for Google SSO.)
+						Or sign in immediately with <code>ADMIN_TOKEN</code> to open the candidate pool, answers,
+						and CV archive.
 					</p>
 					<input
 						type="password"

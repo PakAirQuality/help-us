@@ -5,6 +5,7 @@ import { evaluateStep1Links } from '$lib/server/eval';
 import { getClientIp, isHttpsRequest } from '$lib/server/ip';
 import { checkRateLimit } from '$lib/server/ratelimit';
 import { verifyAndInspectUrl } from '$lib/server/urlcheck';
+import { normalizeUserUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
 
 interface RawLinkInput {
@@ -45,20 +46,23 @@ export const POST: RequestHandler = async (event) => {
 	for (let i = 0; i < 3; i++) {
 		const rawUrl = rawLinks[i]?.url;
 		const rawWhy = rawLinks[i]?.why;
-		const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+		const url = typeof rawUrl === 'string' ? normalizeUserUrl(rawUrl, 500) || '' : '';
 		const why = typeof rawWhy === 'string' ? rawWhy.trim() : '';
-		if (!url || !why) {
+		if (!url) {
 			return json(
-				{ error: `Link #${i + 1} needs both a URL and a one-sentence explanation.` },
+				{ error: `Link #${i + 1} needs a valid web URL (e.g. https://... or domain.com/...).` },
 				{ status: 400 }
 			);
 		}
-		if (url.length > 500) {
-			return json({ error: `Link #${i + 1} URL is too long.` }, { status: 400 });
-		}
-		if (why.length > 220) {
+		if (!why) {
 			return json(
-				{ error: `Keep explanation #${i + 1} under 200 characters (${why.length} entered).` },
+				{ error: `Link #${i + 1} needs a short note explaining why it stood out to you.` },
+				{ status: 400 }
+			);
+		}
+		if (why.length > 300) {
+			return json(
+				{ error: `Keep explanation #${i + 1} under 280 characters (${why.length} entered).` },
 				{ status: 400 }
 			);
 		}
@@ -137,7 +141,7 @@ export const POST: RequestHandler = async (event) => {
 	const sessionToken = signToken({
 		kind: 'step1',
 		sub: candidateId,
-		exp: Date.now() + 7 * 24 * 60 * 60 * 1000
+		exp: Date.now() + 30 * 24 * 60 * 60 * 1000
 	});
 
 	cookies.set('hw_step1', sessionToken, {
@@ -145,7 +149,7 @@ export const POST: RequestHandler = async (event) => {
 		httpOnly: true,
 		secure: secureCookie,
 		sameSite: 'lax',
-		maxAge: 7 * 24 * 60 * 60
+		maxAge: 30 * 24 * 60 * 60
 	});
 
 	return json({

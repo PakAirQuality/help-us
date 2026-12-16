@@ -5,6 +5,7 @@ import { MAX_CV_BYTES, MAX_MULTIPART_BYTES, validateCvUpload } from '$lib/server
 import {
 	completeOnPageStep3Submission,
 	completeStep3Submission,
+	createDirectCompletedSubmission,
 	getCandidateById,
 	getCandidateByTicket,
 	saveFollowupReply
@@ -13,7 +14,7 @@ import { getClientIp } from '$lib/server/ip';
 import { sendMail } from '$lib/server/mail';
 import { checkRateLimit } from '$lib/server/ratelimit';
 import { deleteCvFile, putCvFile } from '$lib/server/storage';
-import { safeExternalHttpUrl } from '$lib/url';
+import { normalizeUserUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
 
 function countWords(text: string): number {
@@ -113,10 +114,10 @@ export const POST: RequestHandler = async (event) => {
 		const whyAirPollution =
 			String(form.get('why_air_pollution') || '').trim() || candidate.why_air_pollution || '';
 		const wordCount = countWords(whyAirPollution);
-		if (wordCount < 50 || wordCount > 230) {
+		if (wordCount < 15 || wordCount > 350) {
 			return json(
 				{
-					error: `Keep your note between 50 and 230 words (target ~200 words; ${wordCount} entered).`
+					error: `Keep your note between 15 and 350 words (target ~200 words; ${wordCount} entered).`
 				},
 				{ status: 400 }
 			);
@@ -185,19 +186,13 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	// Branch 2: Direct On-Page Step 3 Completion (unlocked right after Step 2 on the same page)
-	const rawToken = String(form.get('session_token') || '').trim() || cookies.get('hw_step1');
-	const verified = verifyToken(rawToken, 'step1');
-	if (!verified?.sub) {
-		return json(
-			{ error: 'Valid Step 1 & Step 2 session required before submitting Step 3.' },
-			{ status: 403 }
-		);
-	}
+	const rawToken = String(form.get('session_token') || '').trim();
+	const verified =
+		(rawToken && verifyToken(rawToken, 'step1')) ||
+		verifyToken(cookies.get('hw_step1'), 'step1') ||
+		verifyToken(cookies.get('hw_draft'), 'draft');
 
-	const existing = await getCandidateById(verified.sub);
-	if (!existing || (!existing.problem && existing.status === 'STEP1_PASSED')) {
-		return json({ error: 'Complete Step 2 above first.' }, { status: 400 });
-	}
+	const existing = verified?.sub ? await getCandidateById(verified.sub) : null;
 
 	const name = String(form.get('name') || '').trim();
 	const email = String(form.get('email') || '')
@@ -215,27 +210,33 @@ export const POST: RequestHandler = async (event) => {
 	if (email.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
 		return json({ error: 'Enter a valid email address so our team can reach you.' }, { status: 400 });
 	}
-	const githubUrl = safeExternalHttpUrl(githubUrlRaw, 400);
-	if (!githubUrl) {
+	const githubUrl = githubUrlRaw ? normalizeUserUrl(githubUrlRaw, 400) : null;
+	if (githubUrlRaw && !githubUrl) {
 		return json(
-			{ error: 'Enter a valid GitHub, portfolio, or published work URL (include https://).' },
+			{ error: 'Enter a valid GitHub, portfolio, or work URL (e.g. github.com/you).' },
 			{ status: 400 }
 		);
 	}
-	const linkedinUrl = linkedinUrlRaw ? safeExternalHttpUrl(linkedinUrlRaw, 400) : null;
+	const linkedinUrl = linkedinUrlRaw ? normalizeUserUrl(linkedinUrlRaw, 400) : null;
 	if (linkedinUrlRaw && !linkedinUrl) {
 		return json(
-			{ error: 'Enter a valid LinkedIn URL (include https://).' },
+			{ error: 'Enter a valid LinkedIn URL (e.g. linkedin.com/in/you).' },
+			{ status: 400 }
+		);
+	}
+	if (!githubUrl && !linkedinUrl) {
+		return json(
+			{ error: 'Enter at least one link: GitHub / portfolio URL or LinkedIn URL.' },
 			{ status: 400 }
 		);
 	}
 
 	const whyAirPollution = String(form.get('why_air_pollution') || '').trim();
 	const wordCount = countWords(whyAirPollution);
-	if (wordCount < 50 || wordCount > 230) {
+	if (wordCount < 15 || wordCount > 350) {
 		return json(
 			{
-				error: `Keep your note between 50 and 230 words (target ~200 words; ${wordCount} entered).`
+				error: `Keep your note between 15 and 350 words (target ~200 words; ${wordCount} entered).`
 			},
 			{ status: 400 }
 		);
@@ -252,32 +253,64 @@ export const POST: RequestHandler = async (event) => {
 		return json({ error: 'File exceeds the 5 MB limit.' }, { status: 400 });
 	}
 
+	const targetCandidateId = existing?.id || mintId();
 	const bytes = new Uint8Array(await cvEntry.arrayBuffer());
-	const stored = await validateAndStoreCv(existing.id, cvEntry.name, bytes, existing.cv_filename);
+	const stored = await validateAndStoreCv(
+		targetCandidateId,
+		cvEntry.name,
+		bytes,
+		existing?.cv_filename
+	);
 	if ('error' in stored) {
 		return json({ error: stored.error }, { status: 400 });
 	}
 
-	const completed = await completeOnPageStep3Submission({
-		id: existing.id,
-		name,
-		email,
-		githubUrl,
-		linkedinUrl,
-		repoRef,
-		whyAirPollution,
-		whyWordCount: wordCount,
-		cvFilename: stored.storedName,
-		cvOriginalName: cvEntry.name.slice(0, 160),
-		cvSizeBytes: bytes.byteLength,
-		inspectedDevtools,
-		clearedSky,
-		openedNotes,
-		foundDeckEgg
-	});
+	let completed = existing
+		? await completeOnPageStep3Submission({
+				id: existing.id,
+				name,
+				email,
+				githubUrl,
+				linkedinUrl,
+				repoRef,
+				whyAirPollution,
+				whyWordCount: wordCount,
+				cvFilename: stored.storedName,
+				cvOriginalName: cvEntry.name.slice(0, 160),
+				cvSizeBytes: bytes.byteLength,
+				inspectedDevtools,
+				clearedSky,
+				openedNotes,
+				foundDeckEgg
+			})
+		: null;
 
 	if (!completed) {
-		return json({ error: 'Could not save final application.' }, { status: 500 });
+		const fallbackLens = String(form.get('lens') || '').trim().slice(0, 60) || existing?.lens || null;
+		const fallbackProblem =
+			String(form.get('problem') || '').trim().slice(0, 2500) || existing?.problem || null;
+		const fallbackSolution =
+			String(form.get('solution') || '').trim().slice(0, 3000) || existing?.solution || null;
+		completed = await createDirectCompletedSubmission({
+			id: existing ? undefined : targetCandidateId,
+			name,
+			email,
+			githubUrl,
+			linkedinUrl,
+			lens: fallbackLens,
+			problem: fallbackProblem,
+			solution: fallbackSolution,
+			repoRef,
+			whyAirPollution,
+			whyWordCount: wordCount,
+			cvFilename: stored.storedName,
+			cvOriginalName: cvEntry.name.slice(0, 160),
+			cvSizeBytes: bytes.byteLength,
+			inspectedDevtools,
+			clearedSky,
+			openedNotes,
+			foundDeckEgg
+		});
 	}
 
 	if (cfg.notifyEmail) {
@@ -287,7 +320,7 @@ export const POST: RequestHandler = async (event) => {
 			text: [
 				`Name:   ${name}`,
 				`Email:  ${email}`,
-				`Work:   ${githubUrl}`,
+				githubUrl ? `Work:   ${githubUrl}` : '',
 				linkedinUrl ? `LinkedIn: ${linkedinUrl}` : '',
 				`Lens:   ${completed.lens}`,
 				`Scores: step1=${completed.step1_score}/10 | step2=${completed.step2_score ?? '—'}/10`,

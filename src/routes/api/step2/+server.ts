@@ -1,10 +1,10 @@
 import { json } from '@sveltejs/kit';
-import { verifyToken } from '$lib/server/crypto';
+import { signToken, verifyToken } from '$lib/server/crypto';
 import { getCandidateById, saveStep2Submission, type SubmittedLink } from '$lib/server/db';
 import { evaluateStep2Proposal } from '$lib/server/eval';
-import { getClientIp } from '$lib/server/ip';
+import { getClientIp, isHttpsRequest } from '$lib/server/ip';
 import { checkRateLimit } from '$lib/server/ratelimit';
-import { safeExternalHttpUrl } from '$lib/url';
+import { normalizeUserUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
 
 function countWords(text: string): number {
@@ -14,13 +14,13 @@ function countWords(text: string): number {
 }
 
 export const POST: RequestHandler = async (event) => {
-	const { request, cookies } = event;
+	const { request, cookies, url } = event;
 	if (Number(request.headers.get('content-length') || 0) > 65_536) {
 		return json({ error: 'Payload too large.' }, { status: 413 });
 	}
 	const ip = getClientIp(event);
 
-	const rl = checkRateLimit(`step2:${ip}`, 10, 60 * 60 * 1000);
+	const rl = checkRateLimit(`step2:${ip}`, 12, 60 * 60 * 1000);
 	if (!rl.allowed) {
 		return json(
 			{ error: `Rate limit reached. Try again in ${rl.retryAfterSec}s.` },
@@ -35,14 +35,15 @@ export const POST: RequestHandler = async (event) => {
 		return json({ error: 'Invalid JSON payload.' }, { status: 400 });
 	}
 
-	const rawToken =
-		(typeof body.session_token === 'string' && body.session_token) || cookies.get('hw_step1');
-	const verified = verifyToken(rawToken, 'step1');
+	const verified =
+		(typeof body.session_token === 'string' && verifyToken(body.session_token, 'step1')) ||
+		verifyToken(cookies.get('hw_step1'), 'step1') ||
+		verifyToken(cookies.get('hw_draft'), 'draft');
+
 	if (!verified?.sub) {
 		return json(
 			{
-				error:
-					'Valid Step 1 session required. Complete Step 1 above first.'
+				error: 'Valid Step 1 session required. Complete Step 1 above first.'
 			},
 			{ status: 403 }
 		);
@@ -61,8 +62,8 @@ export const POST: RequestHandler = async (event) => {
 		typeof body.email === 'string' && body.email.trim()
 			? body.email.trim().toLowerCase().slice(0, 160)
 			: null;
-	const githubUrl = safeExternalHttpUrl(body.github_url, 400);
-	const linkedinUrl = safeExternalHttpUrl(body.linkedin_url, 400);
+	const githubUrl = normalizeUserUrl(body.github_url, 400);
+	const linkedinUrl = normalizeUserUrl(body.linkedin_url, 400);
 	const repoRef =
 		typeof body.repo_ref === 'string' && body.repo_ref.trim()
 			? body.repo_ref.trim().slice(0, 300)
@@ -70,18 +71,18 @@ export const POST: RequestHandler = async (event) => {
 
 	const problemWords = countWords(problem);
 	const solutionWords = countWords(solution);
-	if (problemWords < 12 || problemWords > 165) {
+	if (problemWords < 5 || problemWords > 350) {
 		return json(
 			{
-				error: `Keep your first answer between 12 and 150 words (${problemWords} words entered).`
+				error: `Keep your first answer between 5 and 350 words (${problemWords} words entered).`
 			},
 			{ status: 400 }
 		);
 	}
-	if (solutionWords < 15 || solutionWords > 220) {
+	if (solutionWords < 5 || solutionWords > 400) {
 		return json(
 			{
-				error: `Keep your approach & verification answer between 15 and 200 words (${solutionWords} words entered).`
+				error: `Keep your approach & verification answer between 5 and 400 words (${solutionWords} words entered).`
 			},
 			{ status: 400 }
 		);
@@ -130,9 +131,24 @@ export const POST: RequestHandler = async (event) => {
 		return json({ error: 'Application already finalised.' }, { status: 409 });
 	}
 
+	// Ensure hw_step1 cookie is freshly set even when recovered via hw_draft
+	const refreshedToken = signToken({
+		kind: 'step1',
+		sub: existing.id,
+		exp: Date.now() + 30 * 24 * 60 * 60 * 1000
+	});
+	cookies.set('hw_step1', refreshedToken, {
+		path: '/',
+		httpOnly: true,
+		secure: isHttpsRequest(url, request.headers),
+		sameSite: 'lax',
+		maxAge: 30 * 24 * 60 * 60
+	});
+
 	return json({
 		ok: true,
 		step3Unlocked: true,
+		session_token: refreshedToken,
 		message: 'Step 02 saved — complete Step 03 right below.'
 	});
 };

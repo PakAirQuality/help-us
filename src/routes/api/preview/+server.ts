@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { getClientIp } from '$lib/server/ip';
 import { checkRateLimit } from '$lib/server/ratelimit';
 import { verifyAndInspectUrl } from '$lib/server/urlcheck';
+import { normalizeUserUrl } from '$lib/url';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async (event) => {
@@ -26,8 +27,8 @@ export const POST: RequestHandler = async (event) => {
 		return json({ error: 'Invalid JSON.' }, { status: 400 });
 	}
 
-	const rawUrl = typeof body.url === 'string' ? body.url.trim() : '';
-	if (!rawUrl || rawUrl.length > 500) {
+	const rawUrl = typeof body.url === 'string' ? normalizeUserUrl(body.url, 500) || '' : '';
+	if (!rawUrl) {
 		return json({ error: 'Provide a valid URL.' }, { status: 400 });
 	}
 
