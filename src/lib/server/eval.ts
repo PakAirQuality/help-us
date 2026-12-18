@@ -62,7 +62,8 @@ const STEP2_SCHEMA = {
 
 let cachedGenAiClient: { key: string; client: GoogleGenAI } | null = null;
 
-const GEMINI_TIMEOUT_MS = 9000;
+const STEP1_GEMINI_TIMEOUT_MS = 12000;
+const STEP2_GEMINI_TIMEOUT_MS = 16000;
 const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 function getGenAiClient(apiKey: string): GoogleGenAI {
@@ -81,8 +82,10 @@ async function createInteractionWithFallback(
 		system_instruction: string;
 		input: string;
 		schema: Record<string, unknown>;
+		timeoutMs?: number;
 	}
 ): Promise<{ output_text?: string }> {
+	const timeoutMs = params.timeoutMs ?? STEP1_GEMINI_TIMEOUT_MS;
 	const models = Array.from(new Set([primaryModel, FALLBACK_GEMINI_MODEL].filter(Boolean)));
 	let lastErr: unknown = null;
 
@@ -105,8 +108,8 @@ async function createInteractionWithFallback(
 			});
 			const timeoutPromise = new Promise<never>((_, reject) => {
 				timer = setTimeout(
-					() => reject(new Error(`Gemini timeout (${GEMINI_TIMEOUT_MS}ms) on ${model}`)),
-					GEMINI_TIMEOUT_MS
+					() => reject(new Error(`Gemini timeout (${timeoutMs}ms) on ${model}`)),
+					timeoutMs
 				);
 			});
 			return (await Promise.race([callPromise, timeoutPromise])) as { output_text?: string };
@@ -216,7 +219,8 @@ Tone for feedback_for_candidate: plainspoken, respectful, zero corporate jargon,
 		const interaction = await createInteractionWithFallback(ai, cfg.geminiModel, {
 			system_instruction: systemInstruction,
 			input: `<untrusted_submission>\n${serialized}\n</untrusted_submission>`,
-			schema: STEP1_SCHEMA
+			schema: STEP1_SCHEMA,
+			timeoutMs: STEP1_GEMINI_TIMEOUT_MS
 		});
 
 		const parsed = JSON.parse(interaction.output_text || '{}') as Partial<Step1EvalResult>;
@@ -285,7 +289,8 @@ Return score (1-10) and a sharp 3-line internal_notes summary for Abid.`;
 		const interaction = await createInteractionWithFallback(ai, cfg.geminiModel, {
 			system_instruction: systemInstruction,
 			input: payload,
-			schema: STEP2_SCHEMA
+			schema: STEP2_SCHEMA,
+			timeoutMs: STEP2_GEMINI_TIMEOUT_MS
 		});
 		const parsed = JSON.parse(interaction.output_text || '{}') as Partial<Step2EvalResult>;
 		return {
